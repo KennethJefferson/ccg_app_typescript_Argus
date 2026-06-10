@@ -5,13 +5,13 @@ import type { ArgusDb } from "./db";
 const sha1 = (s: string) => createHash("sha1").update(s).digest("hex");
 
 /** §5.3 natural key: CC = transcript message.id; PI = responseId else id. No natId → null (unkeyed).
- *  Key = sha1(source|session_id|natId) + "|" + natId (suffix keeps the key greppable/debuggable). */
+ *  Key = sha1(source|session_id|natId). */
 export function natKeyOf(e: Envelope): string | null {
   const p = e.payload as any;
   const natId = e.source === "cc"
     ? p?.message?.id ?? p?.id ?? null
     : p?.responseId ?? p?.message?.id ?? p?.id ?? null;
-  return natId ? `${sha1(`${e.source}|${e.session_id}|${natId}`)}|${natId}` : null;
+  return natId ? sha1(`${e.source}|${e.session_id}|${natId}`) : null;
 }
 
 const hasUsage = (e: Envelope) =>

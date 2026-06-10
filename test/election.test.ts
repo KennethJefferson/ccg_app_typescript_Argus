@@ -5,10 +5,15 @@ import { EnvelopeSchema } from "../src/types";
 
 const cc = (over: any) => EnvelopeSchema.parse(mkEnv({ kind:"assistant_message", ...over }));
 
-test("natKeyOf: cc message id; pi responseId-else-id; null when absent", () => {
-  expect(natKeyOf(cc({ payload:{ message:{ id:"m1" } } }))).toContain("m1");
-  expect(natKeyOf(cc({ source:"pi", payload:{ responseId:"r1", id:"i1" } }))).toContain("r1");
-  expect(natKeyOf(cc({ source:"pi", payload:{ id:"i1" } }))).toContain("i1");
+test("natKeyOf: 40-hex sha1, deterministic, id/source-sensitive; pi responseId precedence; null when absent", () => {
+  const k1 = natKeyOf(cc({ payload:{ message:{ id:"m1" } } }));
+  expect(k1).toMatch(/^[0-9a-f]{40}$/);
+  expect(k1).toBe(natKeyOf(cc({ payload:{ message:{ id:"m1" } } })));
+  expect(k1).not.toBe(natKeyOf(cc({ payload:{ message:{ id:"m2" } } })));
+  expect(k1).not.toBe(natKeyOf(cc({ session_id:"OTHER", payload:{ message:{ id:"m1" } } })));
+  const pi = natKeyOf(cc({ source:"pi", payload:{ responseId:"r1", id:"i1" } }));
+  expect(pi).toBe(natKeyOf(cc({ source:"pi", payload:{ responseId:"r1", id:"ZZZ" } })));  // responseId wins over id
+  expect(natKeyOf(cc({ source:"pi", payload:{ id:"i1" } }))).toMatch(/^[0-9a-f]{40}$/);
   expect(natKeyOf(cc({ payload:{} }))).toBeNull();
 });
 
