@@ -12,7 +12,7 @@ import { Derive } from "../src/derive";
 import { seedPricing } from "../src/cost";
 import { seedDemo } from "../scripts/seed-demo";
 import type { PricingRow } from "../src/cost";
-import pricingFixture from "../fixtures/pricing-seed.json" assert { type: "json" };
+import pricingFixture from "../fixtures/pricing-seed.json" with { type: "json" };
 
 // ─────────────────────────────── boot ────────────────────────────────
 

@@ -22,7 +22,7 @@ export function truncateToBytes(s: string, maxBytes: number): string {
   let cut = maxBytes;
   for (let i = 0; i < 3; i++) {
     if (cut === 0) break;
-    if ((encoded[cut] & 0xc0) !== 0x80) break;
+    if (((encoded[cut] ?? 0) & 0xc0) !== 0x80) break;
     cut--;
   }
 

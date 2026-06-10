@@ -226,7 +226,7 @@ export class ArgusDb {
       this._insertCache.set(cacheKey, stmt);
     }
 
-    const values = keys.map((k) => row[k]);
+    const values = keys.map((k) => row[k]) as import("bun:sqlite").SQLQueryBindings[];
     const result = stmt.run(...values);
     return result.changes > 0 ? Number(result.lastInsertRowid) : null;
   }

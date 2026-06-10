@@ -3,10 +3,10 @@ import { KINDS, ACTIVITY_KINDS, EnvelopeSchema, IngestBatchSchema } from "../src
 
 test("kind enum is the §4.2 set of 25 (24 + gap)", () => {
   expect(KINDS.length).toBe(25);
-  for (const k of ["session_start","permission_decision","heartbeat","custom","gap"]) expect(KINDS).toContain(k);
+  for (const k of (["session_start","permission_decision","heartbeat","custom","gap"] as const)) expect(KINDS).toContain(k);
 });
 test("ACTIVITY_KINDS excludes heartbeat, gap, notification (§6.1)", () => {
-  for (const k of ["heartbeat","gap","notification"]) expect(ACTIVITY_KINDS.has(k)).toBe(false);
+  for (const k of (["heartbeat","gap","notification"] as const)) expect(ACTIVITY_KINDS.has(k)).toBe(false);
   expect(ACTIVITY_KINDS.has("tool_start")).toBe(true);
 });
 test("EnvelopeSchema: minimal valid envelope parses; bad kind rejects", () => {
