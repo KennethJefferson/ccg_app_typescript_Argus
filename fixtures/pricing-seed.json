@@ -1,0 +1,102 @@
+[
+  {
+    "pattern": "claude-fable-5",
+    "provider": "anthropic",
+    "match_kind": "exact",
+    "in_per_mtok": 5,
+    "out_per_mtok": 25,
+    "cache_r_per_mtok": 0.5,
+    "cache_w_per_mtok": 6.25,
+    "context_window": 200000
+  },
+  {
+    "pattern": "claude-fable-5[1m]",
+    "provider": "anthropic",
+    "match_kind": "exact",
+    "in_per_mtok": 10,
+    "out_per_mtok": 37.5,
+    "cache_r_per_mtok": 1,
+    "cache_w_per_mtok": 12.5,
+    "context_window": 1000000
+  },
+  {
+    "pattern": "claude-opus-4-8",
+    "provider": "anthropic",
+    "match_kind": "exact",
+    "in_per_mtok": 15,
+    "out_per_mtok": 75,
+    "cache_r_per_mtok": 1.5,
+    "cache_w_per_mtok": 18.75,
+    "context_window": 200000
+  },
+  {
+    "pattern": "claude-sonnet-4-6",
+    "provider": "anthropic",
+    "match_kind": "exact",
+    "in_per_mtok": 3,
+    "out_per_mtok": 15,
+    "cache_r_per_mtok": 0.3,
+    "cache_w_per_mtok": 3.75,
+    "context_window": 200000
+  },
+  {
+    "pattern": "claude-haiku-4-5",
+    "provider": "anthropic",
+    "match_kind": "exact",
+    "in_per_mtok": 1,
+    "out_per_mtok": 5,
+    "cache_r_per_mtok": 0.1,
+    "cache_w_per_mtok": 1.25,
+    "context_window": 200000
+  },
+  {
+    "pattern": "claude-",
+    "provider": "anthropic",
+    "match_kind": "prefix",
+    "in_per_mtok": 3,
+    "out_per_mtok": 15,
+    "cache_r_per_mtok": 0.3,
+    "cache_w_per_mtok": 3.75,
+    "context_window": 200000
+  },
+  {
+    "pattern": "gpt-5.5",
+    "provider": "openai",
+    "match_kind": "exact",
+    "in_per_mtok": 2,
+    "out_per_mtok": 8,
+    "cache_r_per_mtok": 0.2,
+    "cache_w_per_mtok": 2.5,
+    "context_window": 128000
+  },
+  {
+    "pattern": "gpt-5.4",
+    "provider": "openai",
+    "match_kind": "exact",
+    "in_per_mtok": 1.5,
+    "out_per_mtok": 6,
+    "cache_r_per_mtok": 0.15,
+    "cache_w_per_mtok": 1.875,
+    "context_window": 128000
+  },
+  {
+    "pattern": "gpt-",
+    "provider": "openai",
+    "match_kind": "prefix",
+    "in_per_mtok": 1.5,
+    "out_per_mtok": 6,
+    "cache_r_per_mtok": 0.15,
+    "cache_w_per_mtok": 1.875,
+    "context_window": 128000
+  },
+  {
+    "pattern": "gemini-3.1-pro",
+    "provider": "google",
+    "match_kind": "exact",
+    "in_per_mtok": 2.5,
+    "out_per_mtok": 10,
+    "cache_r_per_mtok": 0.25,
+    "cache_w_per_mtok": 3.125,
+    "context_window": 1000000
+  }
+]
