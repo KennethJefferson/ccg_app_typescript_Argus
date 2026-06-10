@@ -52,10 +52,7 @@ const sweepTimer = setInterval(() => {
 
 console.log(`argus v0.1.0 listening on http://127.0.0.1:${cfg.port} (db: ${cfg.dbPath})`);
 
-let stopping = false;
-async function stop(): Promise<void> {
-  if (stopping) return;
-  stopping = true;
+async function doStop(): Promise<void> {
   clearInterval(aliveTimer);
   clearInterval(sweepTimer);
   await writer.flushNow(); // MUST precede close() or queued events drop silently
@@ -63,6 +60,11 @@ async function stop(): Promise<void> {
   server.stop(true); // true: SSE connections are long-lived; don't wait on them
   db.raw.close();
 }
+
+// Memoized stop: a second signal awaits the SAME in-flight promise — it must
+// never re-enter doStop() or exit mid-flush if flushNow ever becomes truly async.
+let stopPromise: Promise<void> | null = null;
+const stop = (): Promise<void> => (stopPromise ??= doStop());
 
 process.on("SIGINT", () => { void stop().finally(() => process.exit(0)); });
 process.on("SIGTERM", () => { void stop().finally(() => process.exit(0)); });

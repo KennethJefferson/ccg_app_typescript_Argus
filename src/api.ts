@@ -29,7 +29,7 @@ import { SseHub, type ClientSink, type SseClient, type EventRow } from "./sse";
 import { openGaps } from "./gaps";
 import { computeCost, seedPricing, unpricedModels, type PricingRow } from "./cost";
 import { computeBlocks, currentBlock, type UsageEvent } from "./blocks";
-import { electKey } from "./election";
+import { pruneOldEvents } from "./prune";
 import { CAPS } from "./caps";
 
 // ─────────────────────────────── types ───────────────────────────────
@@ -252,6 +252,14 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
 
   const app = new Hono() as ArgusApp;
 
+  // Uniform JSON error envelope: an unhandled throw in any handler/middleware
+  // must never leak a stack or HTML error page. Logs the error object only —
+  // no request URL/query string reaches the log line (§11.5).
+  app.onError((err, c) => {
+    console.error("argus api: unhandled", err);
+    return c.json({ error: "internal" }, 500);
+  });
+
   // ── CORS (ARGUS_CORS_ORIGIN) — registered BEFORE the auth middleware so the
   // OPTIONS preflight (which carries no token) is answered by cors() and never
   // reaches authorize(). Unset → no middleware at all: same-origin default.
@@ -426,6 +434,8 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
       "SELECT status, COUNT(*) AS n FROM sessions GROUP BY status").all()) {
       counts[r.status ?? "unknown"] = r.n;
     }
+    // scans elected rows (ts can't seek through idx_events_elected_model_ts);
+    // at scale add CREATE INDEX idx_events_elected_ts (elected, ts)
     const today = db.raw.query<Record<string, number>, [string]>(
       `SELECT COALESCE(SUM(cost_usd), 0) AS cost_usd,
               COALESCE(SUM(tok_in + tok_out + tok_cache_r + tok_cache_w), 0) AS tok_total,
@@ -449,7 +459,12 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     if (status) add("status = ?", status);
     if (source) add("source = ?", source);
     if (sourceApp) add("source_app = ?", sourceApp);
-    if (q) { where.push("(title LIKE ? OR session_id LIKE ?)"); params.push(`%${q}%`, `%${q}%`); }
+    if (q) {
+      // Escape LIKE wildcards so a literal "%"/"_" in q can't match everything.
+      const esc = q.replace(/[%_\\]/g, (m) => "\\" + m);
+      where.push("(title LIKE ? ESCAPE '\\' OR session_id LIKE ? ESCAPE '\\')");
+      params.push(`%${esc}%`, `%${esc}%`);
+    }
     if (before) add("last_event_at < ?", before);
     const limit = clampInt(c.req.query("limit"), 50, 200);
     const sql = `SELECT * FROM sessions${where.length ? ` WHERE ${where.join(" AND ")}` : ""}
@@ -504,6 +519,8 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     if (!keyExpr) return c.json({ error: "bad_group" }, 400);
 
     // ALL aggregates count elected=1 rows only (§5.3 quarantine stays out of totals).
+    // scans elected rows (ts can't seek through idx_events_elected_model_ts);
+    // at scale add CREATE INDEX idx_events_elected_ts (elected, ts)
     let where = "elected = 1";
     const params: string[] = [];
     if (from) { where += " AND ts >= ?"; params.push(from); }
@@ -542,6 +559,8 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
   app.get("/api/blocks", (c) => {
     const nowMs = now();
     const since = new Date(nowMs - 24 * 3600_000).toISOString();
+    // scans elected rows (ts can't seek through idx_events_elected_model_ts);
+    // at scale add CREATE INDEX idx_events_elected_ts (elected, ts)
     const events: UsageEvent[] = db.raw.query<{ ts: string; cost_usd: number | null }, [string]>(
       `SELECT ts, cost_usd FROM events
        WHERE elected = 1 AND (cost_usd IS NOT NULL OR tok_in + tok_out > 0) AND ts >= ?`
@@ -633,15 +652,23 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
   });
 
   app.get("/healthz", (c) => {
+    // The meta reads ARE the db liveness probe — every read this handler does
+    // must sit inside the try, or a dead db throws while building the body and
+    // turns the intended 503 into onError's generic 500.
     let dbOk = true;
-    try { db.raw.query("SELECT 1").get(); } catch { dbOk = false; }
+    let lastCcAt: string | null = null;
+    let lastPiAt: string | null = null;
+    try {
+      lastCcAt = db.getMeta("last_cc_at");
+      lastPiAt = db.getMeta("last_pi_at");
+    } catch { dbOk = false; }
     return c.json({
       ok: dbOk,
       db: dbOk,
       tailer: { watched: 0, lagMs: null, paused: false },
-      ingest: { lastCcAt: db.getMeta("last_cc_at"), lastPiAt: db.getMeta("last_pi_at") },
+      ingest: { lastCcAt, lastPiAt },
       version: "0.1.0",
-    });
+    }, dbOk ? 200 : 503); // a dead db is NOT healthy — probes need the 503
   });
 
   // ─────────────────────────── admin (§5.4) ───────────────────────────
@@ -651,53 +678,10 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     const days = Number(daysRaw);
     if (!daysRaw || !Number.isFinite(days) || days <= 0) return c.json({ error: "bad_days" }, 400);
     const cutoff = new Date(now() - days * 86400_000).toISOString();
-
-    let eventsDeleted = 0;
-    let msgIndexDeleted = 0;
-    let reelected = 0;
-
-    db.raw.transaction(() => {
-      // 1. Collect nat_keys whose membership is about to lose at least one event —
-      //    MUST happen before the delete or the affected set is unrecoverable.
-      const affected = db.raw.query<{ nat_key: string }, [string]>(
-        `SELECT DISTINCT m.nat_key FROM msg_index m
-         WHERE EXISTS (SELECT 1 FROM events e
-                       WHERE e.ts < ?1 AND e.event_id IN (m.push_event_id, m.tail_event_id))`
-      ).all(cutoff);
-
-      // 2. Delete old events.
-      eventsDeleted = db.raw.run("DELETE FROM events WHERE ts < ?", [cutoff]).changes;
-
-      // 3. Drop index rows where BOTH members are gone.
-      msgIndexDeleted = db.raw.run(
-        `DELETE FROM msg_index WHERE
-           (push_event_id IS NULL OR NOT EXISTS (SELECT 1 FROM events e WHERE e.event_id = msg_index.push_event_id))
-           AND (tail_event_id IS NULL OR NOT EXISTS (SELECT 1 FROM events e WHERE e.event_id = msg_index.tail_event_id))`
-      ).changes;
-
-      // 4. Re-elect surviving keys (electKey requires the open transaction;
-      //    it recomputes the winner from whichever members still exist).
-      for (const { nat_key } of affected) {
-        const survives = db.raw.query<{ x: number }, [string]>(
-          "SELECT 1 AS x FROM msg_index WHERE nat_key = ?").get(nat_key);
-        if (!survives) continue;
-        electKey(db, nat_key);
-        reelected++;
-      }
-
-      // 5. Orphaned agents/tasks only — sessions rows are KEPT per §5.4.
-      //    Subquery filters NULL session_ids: NOT IN against a set containing
-      //    NULL would match nothing (3-valued logic) and silently no-op.
-      db.raw.run(
-        "DELETE FROM agents WHERE session_id NOT IN (SELECT DISTINCT session_id FROM events WHERE session_id IS NOT NULL)");
-      db.raw.run(
-        "DELETE FROM tasks WHERE session_id NOT IN (SELECT DISTINCT session_id FROM events WHERE session_id IS NOT NULL)");
-    })();
-
-    // Checkpoint OUTSIDE the transaction (it cannot run inside one).
+    const result = pruneOldEvents(db, cutoff);
+    // Checkpoint OUTSIDE the prune transaction (it cannot run inside one).
     db.raw.query("PRAGMA wal_checkpoint(TRUNCATE)").get();
-
-    return c.json({ events_deleted: eventsDeleted, msg_index_deleted: msgIndexDeleted, reelected });
+    return c.json(result);
   });
 
   app.ctx = { writer, derive, hub, pipeline };
