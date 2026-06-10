@@ -11,7 +11,8 @@
  *      case-insensitive; null Host fails) REGARDLESS of token state —
  *      DNS-rebinding defense. Reads are not host-gated (in-harness agent API).
  *   3. generic     → demo=false → 403 demo_disabled; demo=true falls through
- *      to the ingest token rules below.
+ *      to the steps below: token OFF → ok at step 4; token ON → the ingest
+ *      token rules at step 5.
  *   4. Token OFF   → adminToken is THE on/off switch: ingestToken set without
  *      adminToken is a config smell and is ignored (state stays OFF).
  *      read/ingest/generic → ok; mutate → 403 mutation_disabled_no_token

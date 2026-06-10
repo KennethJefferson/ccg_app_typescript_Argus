@@ -35,6 +35,8 @@ test("HOST GUARD: ingest+mutate reject non-loopback Host regardless of token (DN
 test("generic ingest: refused unless demo=1 (§8.1)", () => {
   expect(authorize(req("generic"), off)).toEqual({ ok: false, status: 403, why: "demo_disabled" });
   expect(authorize(req("generic"), { ...off, demo: true }).ok).toBe(true);
+  expect(authorize(req("generic"), { adminToken: "ADM", ingestToken: "ING", demo: true })).toEqual({ ok: false, status: 401, why: "ingest_token_required" });
+  expect(authorize(req("generic", { header: "ING" }), { adminToken: "ADM", ingestToken: "ING", demo: true }).ok).toBe(true);
 });
 test("hardening: query token never authorizes mutate even with sse flag; unknown class fails closed", () => {
   expect(authorize(req("mutate", { query: "ADM", sse: true }), on).ok).toBe(false);
