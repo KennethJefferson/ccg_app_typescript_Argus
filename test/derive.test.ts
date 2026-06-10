@@ -63,3 +63,14 @@ test("sweep flips working→idle/unknown as time passes (status recompute + vers
   expect(s.status).toBe("done");                            // no liveness, >5min silence
   expect(s.v).toBe(v1 + 1);
 });
+test("session identity columns populate from events; empty values never clobber", async () => {
+  const { db, w } = rig();
+  w.enqueue(eAt(5_000, { seq: 1, kind: "user_prompt", source_app: "alpha", cwd: "C:/p/alpha" }));
+  await w.flushNow();
+  let s = db.raw.query("SELECT source, source_app, cwd FROM sessions WHERE session_id='s1'").get() as any;
+  expect(s.source).toBe("cc"); expect(s.source_app).toBe("alpha"); expect(s.cwd).toBe("C:/p/alpha");
+  w.enqueue(eAt(1_000, { seq: 2, kind: "stop" }));               // defaults: source_app "", cwd ""
+  await w.flushNow();
+  s = db.raw.query("SELECT source_app, cwd FROM sessions WHERE session_id='s1'").get() as any;
+  expect(s.source_app).toBe("alpha"); expect(s.cwd).toBe("C:/p/alpha");
+});

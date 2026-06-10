@@ -10,7 +10,10 @@ export interface SessionDelta {
   session_version: number;
 }
 
-/** Fields that, when changed, trigger a session_version bump. */
+/** Fields that, when changed, trigger a session_version bump.
+ *  Identity (source_app/cwd) participates: a session gaining identity is a visible
+ *  change for SSE clients. Identity compares EFFECTIVE (post-COALESCE) values, so
+ *  events lacking identity never churn the version against an already-set row. */
 interface VersionKey {
   status: string | null;
   attention_since: string | null;
@@ -23,6 +26,8 @@ interface VersionKey {
   context_pct: number | null;
   model_last: string | null;
   last_event_at: string | null;
+  source_app: string | null;
+  cwd: string | null;
 }
 
 const DEFAULT_WINDOW = 200_000;
@@ -138,7 +143,8 @@ export class Derive {
         `SELECT status, attention_since, attention_inferred,
                 tok_in, tok_out, tok_cache_r, tok_cache_w,
                 cost_usd, context_pct, model_last, last_event_at,
-                session_version, status_changed_at
+                session_version, status_changed_at,
+                source_app, cwd
          FROM sessions WHERE session_id = ?`
       )
       .get(sessionId);
@@ -219,6 +225,24 @@ export class Derive {
     }
 
     // ---------------------------------------------------------------------------
+    // Session identity from events: source of the first event; first NON-EMPTY
+    // source_app/cwd. Empty string maps to NULL before binding so the UPSERT's
+    // COALESCE(excluded.x, sessions.x) guard never clobbers a set value.
+    // ---------------------------------------------------------------------------
+    const ident = this.db.raw
+      .query<{ source: string | null; source_app: string | null; cwd: string | null }, [string]>(
+        `SELECT source,
+                (SELECT source_app FROM events WHERE session_id = ?1 AND source_app != '' ORDER BY id LIMIT 1) AS source_app,
+                (SELECT cwd FROM events WHERE session_id = ?1 AND cwd != '' ORDER BY id LIMIT 1) AS cwd
+         FROM events WHERE session_id = ?1 ORDER BY id LIMIT 1`
+      )
+      .get(sessionId);
+    const nonEmpty = (s: string | null | undefined): string | null => (s ? s : null);
+    const source = nonEmpty(ident?.source);
+    const sourceApp = nonEmpty(ident?.source_app);
+    const cwd = nonEmpty(ident?.cwd);
+
+    // ---------------------------------------------------------------------------
     // Attention sticky logic
     // ---------------------------------------------------------------------------
     const newStatus = result.status;
@@ -270,6 +294,9 @@ export class Derive {
       context_pct: contextPct,
       model_last: modelLast,
       last_event_at: totals.last_ts ?? null,
+      // Effective (post-COALESCE) identity: what the row will hold after the write
+      source_app: sourceApp ?? existing?.source_app ?? null,
+      cwd: cwd ?? existing?.cwd ?? null,
     };
 
     if (existing != null) {
@@ -285,6 +312,8 @@ export class Derive {
         context_pct: existing.context_pct ?? null,
         model_last: existing.model_last ?? null,
         last_event_at: existing.last_event_at ?? null,
+        source_app: existing.source_app ?? null,
+        cwd: existing.cwd ?? null,
       };
       if (keysEqual(oldKey, newKey)) return null; // no change → no write, no bump
     }
@@ -306,7 +335,8 @@ export class Derive {
            context_used, context_window, context_pct,
            tok_in, tok_out, tok_cache_r, tok_cache_w,
            cost_usd, tool_count, error_count, compaction_count,
-           last_event_at, started_at, ended_at
+           last_event_at, started_at, ended_at,
+           source, source_app, cwd
          ) VALUES (
            ?, ?, ?,
            ?, ?,
@@ -315,6 +345,7 @@ export class Derive {
            ?, ?, ?,
            ?, ?, ?, ?,
            ?, ?, ?, ?,
+           ?, ?, ?,
            ?, ?, ?
          )
          ON CONFLICT(session_id) DO UPDATE SET
@@ -363,6 +394,9 @@ export class Derive {
           totals.last_ts ?? null,
           totals.first_ts ?? null,
           endedAt,
+          source,
+          sourceApp,
+          cwd,
         ]
       );
     })();
@@ -388,6 +422,8 @@ function keysEqual(a: VersionKey, b: VersionKey): boolean {
     a.cost_usd === b.cost_usd &&
     a.context_pct === b.context_pct &&
     a.model_last === b.model_last &&
-    a.last_event_at === b.last_event_at
+    a.last_event_at === b.last_event_at &&
+    a.source_app === b.source_app &&
+    a.cwd === b.cwd
   );
 }
