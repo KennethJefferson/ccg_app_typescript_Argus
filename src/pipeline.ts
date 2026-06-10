@@ -63,11 +63,13 @@ export function makePipeline(
           // §11.3: drop BODIES, never IDENTITY — natKeyOf (election) reads message.id /
           // responseId / id; wiping them quarantines every usage row and zeroes spend.
           const p = e.payload as any;
+          // string|number only — an object-valued "id" would smuggle a body through redaction
+          const idOk = (v: unknown) => typeof v === "string" || typeof v === "number";
           const redacted: Record<string, unknown> = { __redacted: true, keys: Object.keys(e.payload).length };
-          if (p?.message?.id != null) redacted.message = { id: p.message.id };
-          if (p?.responseId != null) redacted.responseId = p.responseId;
-          if (p?.id != null) redacted.id = p.id;
-          if (p?.call_id != null) redacted.call_id = p.call_id;   // tool pairing survives too (§4.3 pairing rule)
+          if (idOk(p?.message?.id)) redacted.message = { id: p.message.id };
+          if (idOk(p?.responseId)) redacted.responseId = p.responseId;
+          if (idOk(p?.id)) redacted.id = p.id;
+          if (idOk(p?.call_id)) redacted.call_id = p.call_id;   // tool pairing survives too (§4.3 pairing rule)
           e.payload = redacted;
         } else {
           // scrub BEFORE cap (security-load-bearing order)
@@ -86,7 +88,7 @@ export function makePipeline(
         if (!ok) {
           result.backpressure = true;
           result.dropped = raw.length - i;                       // triggering item counts too
-          pushErr(`backpressure: ${result.dropped} items dropped`);
+          pushErr(`backpressure: ${result.dropped} item${result.dropped === 1 ? "" : "s"} dropped`);
           break;
         }
 
