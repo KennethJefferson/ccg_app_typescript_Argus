@@ -43,3 +43,27 @@ test("backpressure surfaces as {backpressure:true}", () => {
   const p2 = makePipeline(db, w, { redactContent: false } as any);
   expect(p2.ingest([mkEnv({ seq: 1 })] as any).backpressure).toBe(true);
 });
+test("REGRESSION: redact mode preserves natural key — usage stays elected, money not zeroed", async () => {
+  const { db, w, p } = rig({ redactContent: true });
+  p.ingest([mkEnv({ seq: 1, kind: "assistant_message", payload: { message: { id: "m1" }, prompt: "SECRET BODY" },
+    usage: { input: 10, output: 5, cache_read: 0, cache_write: 0, cost_usd: 0.01, cost_source: "computed" } })] as any);
+  await w.flushNow();
+  const row = db.raw.query("SELECT elected, payload FROM events").get() as any;
+  expect(row.elected).toBe(1);                                  // NOT quarantined
+  const pay = JSON.parse(row.payload);
+  expect(pay.message.id).toBe("m1");                            // identity preserved
+  expect(pay.prompt).toBeUndefined();                           // body gone
+  expect(Number(db.getMeta("unkeyed_usage_rows") ?? 0)).toBe(0);
+});
+test("backpressure accounting: dropped counts the triggering item; errors capped", () => {
+  const db = tmpDb();
+  const w = new Writer(db, { maxQueue: 2 });
+  const p = makePipeline(db, w, { redactContent: false } as any);
+  const res = p.ingest([mkEnv({ seq: 1 }), mkEnv({ seq: 2 }), mkEnv({ seq: 3 }), mkEnv({ seq: 4 })] as any);
+  expect(res.accepted).toBe(2); expect(res.dropped).toBe(2);
+  expect(res.errors.some(s => s.includes("2 items dropped"))).toBe(true);
+  const junk = Array.from({ length: 50 }, () => ({ junk: true }));
+  const res2 = p.ingest(junk as any);
+  expect(res2.rejected).toBe(50);
+  expect(res2.errors.length).toBeLessThanOrEqual(21);           // 20 + summary
+});
