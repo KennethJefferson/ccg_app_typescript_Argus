@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.lock text eol=lf
+*.db binary
+*.db-wal binary
+*.db-shm binary
