@@ -17,7 +17,7 @@ export interface SessionDelta {
 interface VersionKey {
   status: string | null;
   attention_since: string | null;
-  attention_inferred: number | null;
+  attention_inferred: number;
   tok_in: number;
   tok_out: number;
   tok_cache_r: number;
@@ -203,9 +203,11 @@ export class Derive {
       .get(sessionId);
     const modelLast = modelRow?.model ?? null;
 
-    // Context window lookup: exact match in model_pricing → [1m] suffix → default
+    // Context window lookup: exact match in model_pricing → [1m] suffix → default.
+    // Window must match the model that PRODUCED the measured usage (ctxRow.model),
+    // not model_last — after a model change the gauge would use the wrong window.
     if (contextUsed != null) {
-      const lookupModel = modelLast ?? (ctxRow?.model ?? null);
+      const lookupModel: string | null = ctxRow.model ?? modelLast;
       let win = DEFAULT_WINDOW;
       if (lookupModel != null) {
         const pricingRow = this.db.raw
@@ -269,7 +271,7 @@ export class Derive {
     // ---------------------------------------------------------------------------
     // ended_at: MAX ts of session_end events when endedSeen
     // ---------------------------------------------------------------------------
-    let endedAt: string | null = existing?.ended_at ?? null;
+    let endedAt: string | null = null;
     if (view.endedSeen) {
       const endRow = this.db.raw
         .query<{ ts: string }, [string]>(

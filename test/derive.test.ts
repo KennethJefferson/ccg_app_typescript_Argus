@@ -74,3 +74,48 @@ test("session identity columns populate from events; empty values never clobber"
   s = db.raw.query("SELECT source_app, cwd FROM sessions WHERE session_id='s1'").get() as any;
   expect(s.source_app).toBe("alpha"); expect(s.cwd).toBe("C:/p/alpha");
 });
+test("sticky attention_since pins to the OLDEST across recomputes (§8.2 ordering token)", async () => {
+  const { db, w, d } = rig();
+  w.enqueue(eAt(40 * 60_000, { seq: 1, kind: "permission_request", payload: { call_id: "c1" } }));
+  await w.flushNow();
+  const a1 = (db.raw.query("SELECT attention_since a FROM sessions").get() as any).a;
+  w.enqueue(eAt(5_000, { seq: 2, kind: "permission_request", payload: { call_id: "c2" } }));
+  await w.flushNow();
+  const s = db.raw.query("SELECT attention_since a, status FROM sessions").get() as any;
+  expect(s.status).toBe("needs_you");
+  expect(s.a).toBe(a1);                                          // sticky, not advanced
+});
+test("status_changed_at advances only on status change", async () => {
+  const { db, w, d } = rig();
+  w.enqueue(eAt(5_000, { seq: 1, kind: "user_prompt" }));
+  await w.flushNow();
+  const t1 = (db.raw.query("SELECT status_changed_at t FROM sessions").get() as any).t;
+  w.enqueue(eAt(4_000, { seq: 2, kind: "assistant_message", payload: { message: { id: "m9" } } }));
+  await w.flushNow();                                            // still working
+  expect((db.raw.query("SELECT status_changed_at t FROM sessions").get() as any).t).toBe(t1);
+});
+test("sweep creates session rows for orphaned events", async () => {
+  const { db, d } = rig();
+  const { ingestWithElection } = await import("../src/election");
+  db.raw.transaction(() => {
+    ingestWithElection(db, eAt(5_000, { seq: 1, kind: "user_prompt", session_id: "orphan" }));
+  })();
+  expect(db.raw.query("SELECT COUNT(*) c FROM sessions").get()).toEqual({ c: 0 });
+  d.sweep();
+  expect((db.raw.query("SELECT session_id FROM sessions").get() as any).session_id).toBe("orphan");
+});
+test("ended_at populates from session_end ts", async () => {
+  const { db, w } = rig();
+  const endTs = new Date(NOW - 2_000).toISOString();
+  w.enqueue(eAt(2_000, { seq: 1, kind: "session_end", ts: endTs }));
+  await w.flushNow();
+  const s = db.raw.query("SELECT status, ended_at FROM sessions").get() as any;
+  expect(s.status).toBe("done"); expect(s.ended_at).toBe(endTs);
+});
+test("unknown model falls back to 200k window", async () => {
+  const { db, w } = rig();
+  w.enqueue(eAt(5_000, { seq: 1, kind: "assistant_message", model: "mystery-9000", payload: { message: { id: "mm" } },
+    usage: { input: 100_000, output: 0, cache_read: 0, cache_write: 0, cost_usd: null, cost_source: null } }));
+  await w.flushNow();
+  expect((db.raw.query("SELECT context_window w FROM sessions").get() as any).w).toBe(200_000);
+});
