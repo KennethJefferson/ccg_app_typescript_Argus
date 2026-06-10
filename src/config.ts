@@ -23,15 +23,15 @@ function str(env: Record<string, string | undefined>, key: string): string | nul
 function int(env: Record<string, string | undefined>, key: string, def: number): number {
   const v = env[key];
   if (v === undefined || v === "") return def;
-  const n = parseInt(v, 10);
-  return isNaN(n) ? def : n;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 ? n : def;
 }
 
 function intOrNull(env: Record<string, string | undefined>, key: string): number | null {
   const v = env[key];
   if (v === undefined || v === "") return null;
-  const n = parseInt(v, 10);
-  return isNaN(n) ? null : n;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
 function bool(env: Record<string, string | undefined>, key: string): boolean {
