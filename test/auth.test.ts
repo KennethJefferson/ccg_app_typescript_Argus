@@ -36,3 +36,9 @@ test("generic ingest: refused unless demo=1 (§8.1)", () => {
   expect(authorize(req("generic"), off)).toEqual({ ok: false, status: 403, why: "demo_disabled" });
   expect(authorize(req("generic"), { ...off, demo: true }).ok).toBe(true);
 });
+test("hardening: query token never authorizes mutate even with sse flag; unknown class fails closed", () => {
+  expect(authorize(req("mutate", { query: "ADM", sse: true }), on).ok).toBe(false);
+  expect(authorize(req("ingest", { query: "ING", sse: true }), on).ok).toBe(false);
+  expect((authorize(req("frobnicate" as any), off) as any).why).toBe("unknown_class");
+  expect((authorize(req("frobnicate" as any, { host: "evil.example" }), off) as any).ok).toBe(false);
+});

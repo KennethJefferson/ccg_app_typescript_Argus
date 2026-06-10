@@ -3,6 +3,8 @@
  * maps route → AuthClass and Request → AuthRequest, then calls authorize().
  *
  * Decision order (THE contract — do not reorder):
+ *   0. Unknown cls → 403 unknown_class (fail closed: an api.ts route with a
+ *      missing/typo'd class mapping must never default into an open class).
  *   1. health      → always ok.
  *   2. Host guard  → ingest/mutate/generic require a loopback Host
  *      (127.0.0.1 | localhost | [::1] | ::1; any port; host part
@@ -15,13 +17,19 @@
  *      read/ingest/generic → ok; mutate → 403 mutation_disabled_no_token
  *      (v2 key change: with no token, mutation REFUSES instead of opening).
  *   5. Token ON    → presented credential = header, or query ONLY when
- *      sse=true (EventSource cannot set headers; api.ts sets sse:true on the
- *      SSE route alone and never logs query strings — §11.5).
+ *      sse=true AND cls=read (EventSource cannot set headers; the exception
+ *      is self-defending here — a stray sse flag on a non-read route never
+ *      elevates a query token. api.ts sets sse:true on the SSE route alone
+ *      and never logs query strings — §11.5).
  *        read    admin token            → else 401 token_required
  *        mutate  admin token            → else 401 admin_token_required
  *        ingest  ingest OR admin token  → else 401 ingest_token_required
  *                (admin ⊇ ingest; ingestToken unset = single-secret mode,
  *                 ingest then requires the admin token)
+ *
+ * api.ts integration: pass an ABSENT header as null, never "" — "" is not
+ * nullish, so it would shadow a valid SSE query token via ?? (fails closed,
+ * i.e. spurious 401s rather than a bypass, but still a wiring bug).
  */
 import { timingSafeEqual } from "node:crypto";
 
@@ -52,6 +60,7 @@ const refuse = (status: 401 | 403, why: string): AuthResult => ({
   why,
 });
 
+const CLASSES: ReadonlySet<string> = new Set(["read", "ingest", "mutate", "generic", "health"]);
 const HOST_GATED: ReadonlySet<AuthClass> = new Set(["ingest", "mutate", "generic"]);
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
 
@@ -81,6 +90,8 @@ function tokenEq(presented: string | null, expected: string | null): boolean {
 }
 
 export function authorize(r: AuthRequest, cfg: AuthCfg): AuthResult {
+  if (!CLASSES.has(r.cls)) return refuse(403, "unknown_class");
+
   if (r.cls === "health") return OK;
 
   if (HOST_GATED.has(r.cls) && !isLoopback(r.host)) {
@@ -93,7 +104,10 @@ export function authorize(r: AuthRequest, cfg: AuthCfg): AuthResult {
     return r.cls === "mutate" ? refuse(403, "mutation_disabled_no_token") : OK;
   }
 
-  const cred = r.header ?? (r.sse === true ? r.query : null);
+  // Query token is honored ONLY for the read class (SSE) — self-defending
+  // even if api.ts ever sets sse:true on the wrong route.
+  const allowQuery = r.sse === true && r.cls === "read";
+  const cred = r.header ?? (allowQuery ? r.query : null);
   const isAdmin = tokenEq(cred, cfg.adminToken);
 
   switch (r.cls) {
@@ -101,7 +115,8 @@ export function authorize(r: AuthRequest, cfg: AuthCfg): AuthResult {
       return isAdmin ? OK : refuse(401, "token_required");
     case "mutate":
       return isAdmin ? OK : refuse(401, "admin_token_required");
-    default: // "ingest" | "generic" (post-demo-gate)
+    default: // "ingest" | "generic" (post-demo-gate) — guaranteed by the
+      // up-front class validation; no other value can reach this switch.
       return isAdmin || tokenEq(cred, cfg.ingestToken)
         ? OK
         : refuse(401, "ingest_token_required");
