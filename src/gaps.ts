@@ -14,7 +14,9 @@ export interface GapRecord {
 /** Insert a gap row + synthesize a gap event in ONE transaction.
  *  The synthesized event uses session_id "_collector" when session_id is null —
  *  a visibly-synthetic sentinel. The derive sweep will orphan-rescue a session row
- *  for it; its status resolves via the silence ladder (acceptable: markers not money). */
+ *  for it; since "gap" is excluded from ACTIVITY_KINDS the session never registers
+ *  activity, so it resolves unknown→done within a sweep or two and then leaves the
+ *  sweep set permanently. */
 export function recordGap(db: ArgusDb, g: GapRecord): void {
   db.raw.transaction(() => {
     db.raw.run(
@@ -46,6 +48,7 @@ export function detectRestartGap(db: ArgusDb, nowMs: number, thresholdMs: number
   if (lastAlive === null) return false;
 
   const lastMs = Date.parse(lastAlive);
+  if (Number.isNaN(lastMs)) return false;        // corrupt meta: never record a garbage-from_ts gap every boot
   if (nowMs - lastMs <= thresholdMs) return false;
 
   recordGap(db, {

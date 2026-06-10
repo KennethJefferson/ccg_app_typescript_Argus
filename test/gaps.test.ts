@@ -19,6 +19,8 @@ test("detectRestartGap: meta.last_alive_at older than threshold → gap on boot;
   const db2 = tmpDb();
   db2.setMeta("last_alive_at", new Date(now - 5_000).toISOString());
   expect(detectRestartGap(db2, now, 60_000)).toBe(false);
+  db.setMeta("last_alive_at", "garbage");
+  expect(detectRestartGap(db, now, 60_000)).toBe(false);
 });
 test("openGaps lists for Status/API", () => {
   const db = tmpDb();
