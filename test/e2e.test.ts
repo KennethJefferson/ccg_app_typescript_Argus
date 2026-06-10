@@ -7,7 +7,7 @@
  */
 import { test, expect, afterAll, beforeAll } from "bun:test";
 import { tmpDb } from "./helpers";
-import { buildApp } from "../src/api";
+import { buildApp, type ArgusApp } from "../src/api";
 import { Derive } from "../src/derive";
 import { seedPricing } from "../src/cost";
 import { seedDemo } from "../scripts/seed-demo";
@@ -17,6 +17,7 @@ import pricingFixture from "../fixtures/pricing-seed.json" assert { type: "json"
 // ─────────────────────────────── boot ────────────────────────────────
 
 let server: ReturnType<typeof Bun.serve>;
+let app: ArgusApp;
 let baseUrl: string;
 
 beforeAll(() => {
@@ -24,7 +25,7 @@ beforeAll(() => {
   // Seed pricing so CC model costs are computable (server.ts does this; test must be explicit)
   seedPricing(db, pricingFixture as PricingRow[]);
 
-  const app = buildApp(db, {
+  app = buildApp(db, {
     adminToken: null,
     ingestToken: null,
     demo: false,
@@ -261,13 +262,18 @@ test("SSE end-to-end: hello → replay → live", async () => {
   expect(liveFrame).not.toBeNull();
   expect(Number(liveFrame!.id)).toBeGreaterThan(replayMax);
 
-  // Abort the stream — server drops the client
+  // Abort the stream — the request signal listener + ReadableStream cancel path
+  // must reap the client from the hub (hub reachable via app.ctx).
   ac.abort();
   reader.cancel().catch(() => {});
   await drainPromise.catch(() => {});
-  await new Promise((r) => setTimeout(r, 150));
-  // Hub cleanup is async; can't assert hub.clients()===0 from outside the app object
-  // (would need (app as any).ctx.hub.clients() — server.ts wraps it, not directly exposed here)
+
+  // Poll until the hub reports zero clients (2s deadline; cleanup is near-immediate)
+  const reapDeadline = Date.now() + 2000;
+  while (app.ctx.hub.clients() > 0 && Date.now() < reapDeadline) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  expect(app.ctx.hub.clients()).toBe(0);
 });
 
 // ─────────────────────────── Test 4 ──────────────────────────────────
