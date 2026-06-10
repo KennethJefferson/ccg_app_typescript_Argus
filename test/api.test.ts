@@ -79,3 +79,31 @@ test("POST /api/admin/prune: 403 token-off; with token deletes old events + reel
     headers: { host: "127.0.0.1:27487", "x-argus-token": "ADM" } });
   expect(r.status).toBe(200);
 });
+test("raw hook named like a prototype key maps to custom, not reject", async () => {
+  const { app, db } = rig();
+  const r = await post(app, "/api/ingest/cc", { hook_event_name: "toString", session_id: "s9", cwd: "/x/p" });
+  expect(r.status).toBe(202);
+  expect((await r.json()).accepted).toBe(1);
+  await new Promise(res => setTimeout(res, 30));                   // writer flush
+  const row = db.raw.query<{ kind: string }, [string]>(
+    "SELECT kind FROM events WHERE session_id = ?").get("s9");
+  expect(row?.kind).toBe("custom");
+});
+test("oversize ingest batch → 413 + oversize_batches counter (§11.3)", async () => {
+  const { app, db } = rig();
+  const r = await post(app, "/api/ingest/pi", { events: [], pad: "x".repeat(4 * 1024 * 1024 + 64) });
+  expect(r.status).toBe(413);
+  expect(await r.json()).toMatchObject({ error: "batch too large" });
+  expect(db.getMeta("oversize_batches")).toBe("1");
+});
+test("CORS: preflight gets Access-Control-Allow-Origin only when corsOrigin configured", async () => {
+  const preflight = (app: any) => app.request("/api/snapshot", { method: "OPTIONS",
+    headers: { host: "127.0.0.1:27487", origin: "http://localhost:5173",
+               "access-control-request-method": "GET" } });
+  const { app } = rig({ corsOrigin: "http://localhost:5173" });
+  const allowed = await preflight(app);
+  expect(allowed.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+  const { app: plain } = rig();
+  const blocked = await preflight(plain);
+  expect(blocked.headers.get("access-control-allow-origin")).toBeNull();
+});

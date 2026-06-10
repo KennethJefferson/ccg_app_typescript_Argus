@@ -18,6 +18,7 @@
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { cors } from "hono/cors";
 import { statSync } from "node:fs";
 import type { ArgusDb } from "./db";
 import { authorize, type AuthClass } from "./auth";
@@ -29,6 +30,7 @@ import { openGaps } from "./gaps";
 import { computeCost, seedPricing, unpricedModels, type PricingRow } from "./cost";
 import { computeBlocks, currentBlock, type UsageEvent } from "./blocks";
 import { electKey } from "./election";
+import { CAPS } from "./caps";
 
 // ─────────────────────────────── types ───────────────────────────────
 
@@ -39,6 +41,8 @@ export interface BuildOpts {
   /** Reserved (§7): aggregates in this build are unconditionally elected=1-only. */
   countUnkeyed: boolean;
   redactContent: boolean;
+  /** ARGUS_CORS_ORIGIN: unset → no CORS middleware (same-origin default). */
+  corsOrigin?: string | null;
   serverRunId: string;
   now: () => number;
   writerOpts?: WriterOpts;
@@ -93,7 +97,10 @@ function leafDir(cwd: string): string {
 export function wrapRawCcHook(body: Record<string, unknown>, nowIso?: string): Record<string, unknown> {
   const b = body as Record<string, any>;
   const hookName = typeof b.hook_event_name === "string" ? b.hook_event_name : "";
-  const kind = HOOK_KIND_MAP[hookName] ?? "custom";
+  // Object.hasOwn guard: a hook named like a prototype key ("toString",
+  // "constructor") must map to custom — a bare index lookup would return the
+  // inherited function and the schema would reject the whole event.
+  const kind = Object.hasOwn(HOOK_KIND_MAP, hookName) ? HOOK_KIND_MAP[hookName]! : "custom";
 
   // Full original body survives as payload, merged with the call_id hoist.
   const payload: Record<string, unknown> = { ...body };
@@ -245,6 +252,13 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
 
   const app = new Hono() as ArgusApp;
 
+  // ── CORS (ARGUS_CORS_ORIGIN) — registered BEFORE the auth middleware so the
+  // OPTIONS preflight (which carries no token) is answered by cors() and never
+  // reaches authorize(). Unset → no middleware at all: same-origin default.
+  if (opts.corsOrigin) {
+    app.use("/api/*", cors({ origin: opts.corsOrigin }));
+  }
+
   // ── authority gate: classify route, authorize, refuse with status+why ──
   app.use("*", async (c, next) => {
     const path = c.req.path;
@@ -274,11 +288,28 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     try { return { ok: true, body: await c.req.json() }; } catch { return { ok: false }; }
   };
 
+  /** §11.3 ingest batch cap, checked on raw text BEFORE parsing. `.length`
+   *  counts UTF-16 code units, not UTF-8 bytes — the same cheap consistent
+   *  size estimate the writer uses for queue admission (writer.ts). */
+  const readIngestBody = async (
+    c: Context
+  ): Promise<{ ok: true; body: unknown } | { ok: false; res: Response }> => {
+    let text: string;
+    try { text = await c.req.text(); }
+    catch { return { ok: false, res: c.json({ error: "invalid_json" }, 400) }; }
+    if (text.length > CAPS.batch) {
+      db.bumpCounter("oversize_batches");
+      return { ok: false, res: c.json({ error: "batch too large" }, 413) };
+    }
+    try { return { ok: true, body: JSON.parse(text) }; }
+    catch { return { ok: false, res: c.json({ error: "invalid_json" }, 400) }; }
+  };
+
   // ─────────────────────────── ingest routes ───────────────────────────
 
   app.post("/api/ingest/cc", async (c) => {
-    const j = await readJson(c);
-    if (!j.ok) return c.json({ error: "invalid_json" }, 400);
+    const j = await readIngestBody(c);
+    if (!j.ok) return j.res;
     const isRawHook =
       j.body !== null && typeof j.body === "object" && !Array.isArray(j.body) && !("kind" in (j.body as object));
     const env: unknown = isRawHook ? wrapRawCcHook(j.body as Record<string, unknown>, nowIso()) : j.body;
@@ -289,8 +320,8 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
   });
 
   app.post("/api/ingest/pi", async (c) => {
-    const j = await readJson(c);
-    if (!j.ok) return c.json({ error: "invalid_json" }, 400);
+    const j = await readIngestBody(c);
+    if (!j.ok) return j.res;
     const items: unknown[] = Array.isArray((j.body as any)?.events) ? (j.body as any).events : [j.body];
     for (const it of items) {
       if (it !== null && typeof it === "object" && !Array.isArray(it) && (it as any).ingest_path == null) {
@@ -304,14 +335,17 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
 
   // Generic ingest: demo-gated by the auth middleware; no ext default, no meta stamp.
   app.post("/api/ingest", async (c) => {
-    const j = await readJson(c);
-    if (!j.ok) return c.json({ error: "invalid_json" }, 400);
+    const j = await readIngestBody(c);
+    if (!j.ok) return j.res;
     const items: unknown[] = Array.isArray((j.body as any)?.events) ? (j.body as any).events : [j.body];
     return ingestResponse(c, pipeline.ingest(items));
   });
 
   // ─────────────────────────── SSE stream (§8.2) ───────────────────────────
 
+  /** §8.2's "cap a single replay batch + client paginates" is implemented as
+   *  server-side paged full replay (500-row pages) bounded by the 1MB
+   *  slow-client kill — same convergence guarantee, mechanism documented here. */
   app.get("/api/stream", (c) => {
     const cursorRaw = nz(c.req.header("last-event-id")) ?? nz(c.req.query("since"));
     const enc = new TextEncoder();

@@ -32,6 +32,7 @@ const app = buildApp(db, {
   demo: cfg.demo,
   countUnkeyed: cfg.countUnkeyed,
   redactContent: cfg.redactContent,
+  corsOrigin: cfg.corsOrigin,
   serverRunId: crypto.randomUUID(),
   now: () => Date.now(),
 });
