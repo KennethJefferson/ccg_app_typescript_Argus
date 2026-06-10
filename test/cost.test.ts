@@ -34,3 +34,18 @@ test("computeCost: 4-class math; unknown model → null + 'unpriced'", () => {
   expect(c.cost_source).toBe("computed");
   expect(computeCost(db(), "anthropic", "mystery-model", usage)).toEqual({ cost_usd: null, cost_source: "unpriced" });
 });
+test("provider scope: specific-provider row never matches a different caller provider", () => {
+  const d = tmpDb();
+  seedPricing(d, [{ pattern: "shared-model", provider: "anthropic", match_kind: "exact",
+    in_per_mtok: 1, out_per_mtok: 1, cache_r_per_mtok: 1, cache_w_per_mtok: 1, context_window: 1 }]);
+  expect(lookupPricing(d, "openai", "shared-model")).toBeNull();      // flipped OR/AND would match
+  expect(lookupPricing(d, "anthropic", "shared-model")).not.toBeNull();
+});
+test("longest prefix wins among overlapping prefix rows", () => {
+  const d = tmpDb();
+  seedPricing(d, [
+    { pattern: "claude-", provider: "anthropic", match_kind: "prefix", in_per_mtok: 3, out_per_mtok: 1, cache_r_per_mtok: 1, cache_w_per_mtok: 1, context_window: 1 },
+    { pattern: "claude-sonnet-", provider: "anthropic", match_kind: "prefix", in_per_mtok: 7, out_per_mtok: 1, cache_r_per_mtok: 1, cache_w_per_mtok: 1, context_window: 1 },
+  ]);
+  expect(lookupPricing(d, "anthropic", "claude-sonnet-4-6")!.in_per_mtok).toBe(7);
+});
