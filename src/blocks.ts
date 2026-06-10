@@ -1,5 +1,5 @@
 export interface UsageEvent { ts: string; cost_usd: number | null; tok?: number }
-export interface Block { start: string; end: string; spend: number; events: number }
+export interface Block { start: string; end: string; spend: number; event_count: number }
 export interface CurrentBlock extends Block { burn_per_h: number; projected: number; resets_at: string }
 
 const H5 = 5 * 3600_000;
@@ -9,21 +9,21 @@ export function computeBlocks(events: UsageEvent[]): Block[] {
   const sorted = [...events].filter(e => Number.isFinite(Date.parse(e.ts)))
     .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
   const blocks: Block[] = [];
-  let open: { startMs: number; endMs: number; spend: number; events: number } | null = null;
+  let open: { startMs: number; endMs: number; spend: number; event_count: number } | null = null;
   for (const e of sorted) {
     const t = Date.parse(e.ts);
     if (!open || t >= open.endMs) {
       if (open) blocks.push(toBlock(open));
       const startMs = floorUtcHour(t);
-      open = { startMs, endMs: startMs + H5, spend: 0, events: 0 };
+      open = { startMs, endMs: startMs + H5, spend: 0, event_count: 0 };
     }
     open.spend += e.cost_usd ?? 0;
-    open.events += 1;
+    open.event_count += 1;
   }
   if (open) blocks.push(toBlock(open));
   return blocks;
-  function toBlock(o: { startMs: number; endMs: number; spend: number; events: number }): Block {
-    return { start: new Date(o.startMs).toISOString(), end: new Date(o.endMs).toISOString(), spend: o.spend, events: o.events };
+  function toBlock(o: { startMs: number; endMs: number; spend: number; event_count: number }): Block {
+    return { start: new Date(o.startMs).toISOString(), end: new Date(o.endMs).toISOString(), spend: o.spend, event_count: o.event_count };
   }
 }
 

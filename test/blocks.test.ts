@@ -30,6 +30,13 @@ test("currentBlock: burn = spend/elapsed (clamped), projected = burn*5, resets_a
   const old = currentBlock([E("2026-06-09T01:00:00Z", 10)], now); // last block long over
   expect(old).toBeNull();
 });
+test("zero-spend open block: burn and projected are 0, not NaN or Infinity", () => {
+  const now = Date.parse("2026-06-10T14:00:00Z");
+  const cur = currentBlock([E("2026-06-10T12:30:00Z", 0)], now)!;
+  expect(cur.burn_per_h).toBe(0);
+  expect(cur.projected).toBe(0);
+  expect(Number.isFinite(cur.burn_per_h)).toBe(true);
+});
 test("now before the last block's start (clock skew) → null, no nonsense burn", () => {
   expect(currentBlock([E("2026-06-10T12:30:00Z", 10)], Date.parse("2026-06-10T11:00:00Z"))).toBeNull();
 });
