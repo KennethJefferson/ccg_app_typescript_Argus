@@ -8,8 +8,10 @@
 import type { ArgusDb } from "./db";
 import type { SessionDelta } from "./derive";
 
+/** write() MUST return false iff the text was queued under backpressure (contract pinned
+ *  on pushToClient — returning true on every accept defeats the slow-client cap). */
 export interface ClientSink { write(text: string): boolean; close(): void }
-export interface SseClient { sink: ClientSink; dead: boolean; buffered: number; cursor: number | null }
+export interface SseClient { sink: ClientSink; dead: boolean; buffered: number }
 export interface Hello { max_rowid: number; server_run_id: string; reset: boolean }
 
 export interface EventRow {
@@ -128,8 +130,10 @@ export class SseHub {
     return frame("argus.hello", null, h);
   }
 
-  addClient(sink: ClientSink, cursor: number | null): SseClient {
-    const c: SseClient = { sink, dead: false, buffered: 0, cursor };
+  /** Register a live client. Replay is the CALLER's job (api.ts: helloFor → replaySince →
+   *  pushToClient per frame) BEFORE relying on broadcasts; the hub does not auto-replay. */
+  addClient(sink: ClientSink): SseClient {
+    const c: SseClient = { sink, dead: false, buffered: 0 };
     this.clientSet.add(c);
     return c;
   }
@@ -142,11 +146,14 @@ export class SseHub {
     return this.clientSet.size;
   }
 
-  /** Slow-client protection. sink.write returning false models stream backpressure (api.ts
-   *  adapts the real Bun stream): unflushed bytes accrue in `buffered`; over the cap the
-   *  client is killed (close + dead flag + removed) and reconnects via the snapshot path.
-   *  A successful write means the sink drained → counter resets. `.length` counts UTF-16
-   *  code units, not UTF-8 bytes — same cheap consistent estimate writer.ts uses.
+  /** Slow-client protection. ClientSink CONTRACT: the adapter MUST return false iff the
+   *  write was queued under backpressure (e.g. desiredSize <= 0 after write); returning
+   *  true on every accept defeats the slow-client cap. Backpressured bytes accrue in
+   *  `buffered`; a successful write DECAYS the counter by that write's size — a success
+   *  proves ~that much room opened, NOT a full drain — so intermittently-draining stalls
+   *  still walk toward the cap instead of resetting it. Over the cap the client is killed
+   *  (close + dead flag + removed) and reconnects via the snapshot path. `.length` counts
+   *  UTF-16 code units, not UTF-8 bytes — same cheap consistent estimate writer.ts uses.
    *  A THROWING write (half-closed socket → EPIPE) is contained here: reap this client
    *  and return, so a broadcast loop never aborts and starves the remaining clients. */
   pushToClient(c: SseClient, text: string): void {
@@ -159,7 +166,7 @@ export class SseHub {
       this.clientSet.delete(c);
       return;
     }
-    if (ok) { c.buffered = 0; return; }
+    if (ok) { c.buffered = Math.max(0, c.buffered - text.length); return; }
     c.buffered += text.length;
     if (c.buffered > this.maxClientBuffer) {
       c.dead = true;
