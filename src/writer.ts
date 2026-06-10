@@ -18,6 +18,11 @@ interface Queued { env: Envelope; bytes: number }
  *  Two-tier backpressure (depth + bytes) — enqueue() returning false maps to 503 at the API layer.
  *  Synchronous internally; timers only schedule, they never overlap a running flush. */
 export class Writer {
+  /** Last transaction-level flush failure (telemetry; null = healthy). Set on BOTH failure
+   *  paths: the flush() requeue+rethrow and the timer-path catch.
+   *  TODO(§10.4): surface via /api/status; switch ingest to 507 on persistent failure. */
+  lastFlushError: { ts: string; message: string } | null = null;
+
   private q: Queued[] = [];
   private byteTotal = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -41,7 +46,9 @@ export class Writer {
   /** Admission control. False = drop (caller maps to 503).
    *  Bytes tier is a prospective check (would admission exceed the budget?) using a cheap
    *  whole-envelope JSON estimate — payload-only would let an empty-payload event through any
-   *  budget; dequeue subtracts the SAME stored estimate so accounting can't drift. */
+   *  budget; dequeue subtracts the SAME stored estimate so accounting can't drift.
+   *  `.length` counts UTF-16 code units, not UTF-8 bytes — fine as an admission estimate
+   *  because it's applied consistently on the way in and out. */
   enqueue(e: Envelope): boolean {
     if (this.q.length >= this.maxQueue) return false;
     const bytes = JSON.stringify(e).length;
@@ -53,12 +60,16 @@ export class Writer {
     return true;
   }
 
-  /** Drain everything synchronously, regardless of timer state. Deterministic for tests. */
+  /** Drain everything, regardless of timer state. Deterministic for tests.
+   *  Synchronous today — async only for interface stability. */
   async flushNow(): Promise<void> {
     this.clearTimer();
     while (this.q.length > 0) this.flush();
   }
 
+  /** close() only cancels the flush timer. Callers MUST `await flushNow()` before close() or
+   *  queued events are silently dropped. Note the flush timer is unref'd: an otherwise-idle
+   *  process can exit without flushing — hold the loop (server) or drain explicitly. */
   close(): void { this.clearTimer(); }
 
   /** Drain up to maxBatch in ONE transaction. ingestWithElection nests as a SAVEPOINT, so a
@@ -87,12 +98,15 @@ export class Writer {
         }
       })();
     } catch (err) {
-      // Transaction-level failure (e.g. closed db): nothing committed — requeue and surface.
+      // Transaction-level failure (e.g. closed db): nothing committed — requeue in order, record, surface.
       this.q.unshift(...batch);
       this.byteTotal += batchBytes;
+      this.recordFlushError(err);
       throw err;
     }
-    this.onFlush?.({ rowids, sessionIds: [...sessions] });
+    // Durability must never be hostage to derive/SSE bugs: isolate the callback, never rethrow.
+    try { this.onFlush?.({ rowids, sessionIds: [...sessions] }); }
+    catch (err) { console.error("argus writer: onFlush callback threw", err); }
     if (this.q.length > 0) this.armTimer();
   }
 
@@ -100,9 +114,22 @@ export class Writer {
     if (this.timer !== null) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      try { this.flush(); } catch { /* queue intact (requeued); surfaced on next flushNow */ }
+      // Background path: batch was requeued by flush(); recorded in lastFlushError and logged
+      // here — a retry happens on the next enqueue/flushNow (no timer re-arm, no spin).
+      try { this.flush(); }
+      catch (err) {
+        this.recordFlushError(err);
+        console.error("argus writer: flush failed; batch requeued, retry on next enqueue", err);
+      }
     }, this.flushMs);
     (this.timer as { unref?: () => void }).unref?.();
+  }
+
+  private recordFlushError(err: unknown): void {
+    this.lastFlushError = {
+      ts: new Date().toISOString(),
+      message: err instanceof Error ? err.message : String(err),
+    };
   }
 
   private clearTimer(): void {

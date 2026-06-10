@@ -32,6 +32,34 @@ t("outer transaction rollback undoes ingests, elections, and counters (savepoint
   e((db.raw.query("SELECT COUNT(*) c FROM msg_index").get() as any).c).toBe(0);
 });
 
+t("transaction failure requeues batch in order, restores bytes, retries exactly once", async () => {
+  const db = tmpDb();
+  const w = new Writer(db, { flushMs: 999999 });
+  for (let i = 1; i <= 3; i++) w.enqueue(EnvelopeSchema.parse(mkEnv({ seq: i, kind: "stop" })));
+  const bytesBefore = w.bytes();
+  const realTx = db.raw.transaction.bind(db.raw);
+  let failed = false;
+  (db.raw as any).transaction = (fn: any) => { if (!failed) { failed = true; return () => { throw new Error("disk gremlin"); }; } return realTx(fn); };
+  await e(w.flushNow()).rejects.toThrow("disk gremlin");
+  e(w.depth()).toBe(3); e(w.bytes()).toBe(bytesBefore); e(w.lastFlushError?.message).toContain("disk gremlin");
+  await w.flushNow();
+  const rows = db.raw.query("SELECT seq FROM events ORDER BY id").all() as any[];
+  e(rows.map(r => r.seq)).toEqual([1, 2, 3]);
+  e(w.depth()).toBe(0); e(w.bytes()).toBe(0);
+});
+
+t("flush timer fires on its own: row lands without flushNow", async () => {
+  const db = tmpDb();
+  const w = new Writer(db, { flushMs: 10 });
+  w.enqueue(EnvelopeSchema.parse(mkEnv({ seq: 1, kind: "stop" })));
+  const count = () => (db.raw.query("SELECT COUNT(*) c FROM events").get() as any).c as number;
+  const deadline = Date.now() + 2000;
+  while (count() < 1 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
+  e(count()).toBe(1);
+  e(w.depth()).toBe(0);
+  w.close();
+});
+
 t("poison event rolls back alone, bumps ingest_failed_events, batch survives", async () => {
   const db = tmpDb();
   const w = new Writer(db);
