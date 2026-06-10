@@ -1,0 +1,109 @@
+/**
+ * Authority matrix (§8.1) — pure decision module. No Hono, no I/O: api.ts
+ * maps route → AuthClass and Request → AuthRequest, then calls authorize().
+ *
+ * Decision order (THE contract — do not reorder):
+ *   1. health      → always ok.
+ *   2. Host guard  → ingest/mutate/generic require a loopback Host
+ *      (127.0.0.1 | localhost | [::1] | ::1; any port; host part
+ *      case-insensitive; null Host fails) REGARDLESS of token state —
+ *      DNS-rebinding defense. Reads are not host-gated (in-harness agent API).
+ *   3. generic     → demo=false → 403 demo_disabled; demo=true falls through
+ *      to the ingest token rules below.
+ *   4. Token OFF   → adminToken is THE on/off switch: ingestToken set without
+ *      adminToken is a config smell and is ignored (state stays OFF).
+ *      read/ingest/generic → ok; mutate → 403 mutation_disabled_no_token
+ *      (v2 key change: with no token, mutation REFUSES instead of opening).
+ *   5. Token ON    → presented credential = header, or query ONLY when
+ *      sse=true (EventSource cannot set headers; api.ts sets sse:true on the
+ *      SSE route alone and never logs query strings — §11.5).
+ *        read    admin token            → else 401 token_required
+ *        mutate  admin token            → else 401 admin_token_required
+ *        ingest  ingest OR admin token  → else 401 ingest_token_required
+ *                (admin ⊇ ingest; ingestToken unset = single-secret mode,
+ *                 ingest then requires the admin token)
+ */
+import { timingSafeEqual } from "node:crypto";
+
+export type AuthClass = "read" | "ingest" | "mutate" | "generic" | "health";
+
+export interface AuthRequest {
+  cls: AuthClass;
+  host: string | null;
+  header: string | null;
+  query: string | null;
+  sse?: boolean;
+}
+
+export interface AuthCfg {
+  adminToken: string | null;
+  ingestToken: string | null;
+  demo: boolean;
+}
+
+export type AuthResult =
+  | { ok: true }
+  | { ok: false; status: 401 | 403; why: string };
+
+const OK: AuthResult = { ok: true };
+const refuse = (status: 401 | 403, why: string): AuthResult => ({
+  ok: false,
+  status,
+  why,
+});
+
+const HOST_GATED: ReadonlySet<AuthClass> = new Set(["ingest", "mutate", "generic"]);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
+
+function isLoopback(host: string | null): boolean {
+  if (host === null) return false; // defensive: absent Host fails the guard
+  const h = host.trim().toLowerCase();
+  const bracketed = /^\[([^\]]*)\](?::\d{1,5})?$/.exec(h); // [::1] / [::1]:port
+  if (bracketed) return bracketed[1] === "::1";
+  if (h === "::1") return true; // bare IPv6 loopback (defensive parse)
+  const m = /^([^:]+)(?::\d{1,5})?$/.exec(h); // host / host:port
+  const part = m?.[1];
+  // Exact host-part match: "127.0.0.1.evil.com" is NOT loopback.
+  return part !== undefined && LOOPBACK_HOSTS.has(part);
+}
+
+// Constant-time token equality. timingSafeEqual requires equal lengths, so
+// the length pre-check leaks only token LENGTH via timing — an accepted
+// tradeoff for a loopback-bound tool with high-entropy tokens (the rigorous
+// alternative is hash/HMAC both sides first). Empty or absent values never
+// match: fail closed.
+function tokenEq(presented: string | null, expected: string | null): boolean {
+  if (!presented || !expected) return false;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+export function authorize(r: AuthRequest, cfg: AuthCfg): AuthResult {
+  if (r.cls === "health") return OK;
+
+  if (HOST_GATED.has(r.cls) && !isLoopback(r.host)) {
+    return refuse(403, "host_not_loopback");
+  }
+
+  if (r.cls === "generic" && !cfg.demo) return refuse(403, "demo_disabled");
+
+  if (cfg.adminToken == null) {
+    return r.cls === "mutate" ? refuse(403, "mutation_disabled_no_token") : OK;
+  }
+
+  const cred = r.header ?? (r.sse === true ? r.query : null);
+  const isAdmin = tokenEq(cred, cfg.adminToken);
+
+  switch (r.cls) {
+    case "read":
+      return isAdmin ? OK : refuse(401, "token_required");
+    case "mutate":
+      return isAdmin ? OK : refuse(401, "admin_token_required");
+    default: // "ingest" | "generic" (post-demo-gate)
+      return isAdmin || tokenEq(cred, cfg.ingestToken)
+        ? OK
+        : refuse(401, "ingest_token_required");
+  }
+}
