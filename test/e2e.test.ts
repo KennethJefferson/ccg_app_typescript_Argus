@@ -65,6 +65,9 @@ function findSession(snap: any, id: string): any {
   return (snap.sessions as any[]).find((s: any) => s.session_id === id);
 }
 
+// Tests 2-4 depend on Test 1's seeded data (shared server/db across the file).
+let seeded = false;
+
 // ─────────────────────────── Test 1 ──────────────────────────────────
 
 test("seed posts and statuses derive", async () => {
@@ -113,11 +116,15 @@ test("seed posts and statuses derive", async () => {
 
   // max_rowid > 40 (we posted ~47 events across the 3 sessions)
   expect(snap.max_rowid).toBeGreaterThan(40);
+
+  seeded = true;
 });
 
 // ─────────────────────────── Test 2 ──────────────────────────────────
 
 test("money is elected-only and provenance-labeled", async () => {
+  expect(seeded).toBe(true); // requires Test 1's data — fail fast with a real cause
+
   // /api/usage: total cost > 0 (CC events have pricing seeded, PI reports cost_usd)
   const usage = await fetch(`${baseUrl}/api/usage`).then((r) => r.json());
   expect(usage.total.cost_usd).toBeGreaterThan(0);
@@ -138,6 +145,8 @@ test("money is elected-only and provenance-labeled", async () => {
 // ─────────────────────────── Test 3 ──────────────────────────────────
 
 test("SSE end-to-end: hello → replay → live", async () => {
+  expect(seeded).toBe(true); // requires Test 1's data — fail fast with a real cause
+
   // SSE frame type
   type SseFrame = { event: string; id: string | null; data: unknown };
 
@@ -150,14 +159,17 @@ test("SSE end-to-end: hello → replay → live", async () => {
       if (part.trim() === "") continue;
       let event = "message";
       let id: string | null = null;
-      let dataStr = "";
+      let dataStr: string | null = null;
       for (const line of part.split("\n")) {
         if (line.startsWith("event: ")) event = line.slice(7).trim();
         else if (line.startsWith("id: ")) id = line.slice(4).trim();
-        else if (line.startsWith("data: ")) dataStr = line.slice(6);
+        // SSE spec: multiple data lines concatenate with "\n"
+        else if (line.startsWith("data: "))
+          dataStr = dataStr === null ? line.slice(6) : dataStr + "\n" + line.slice(6);
       }
-      let data: unknown = dataStr;
-      try { data = JSON.parse(dataStr); } catch {}
+      const joined = dataStr ?? "";
+      let data: unknown = joined;
+      try { data = JSON.parse(joined); } catch {}
       out.push({ event, id, data });
     }
     return [out, remainder];
@@ -279,6 +291,8 @@ test("SSE end-to-end: hello → replay → live", async () => {
 // ─────────────────────────── Test 4 ──────────────────────────────────
 
 test("timeline + detail shapes", async () => {
+  expect(seeded).toBe(true); // requires Test 1's data — fail fast with a real cause
+
   // GET /api/sessions/demo-cc-2/events?kinds=tool_start,tool_end
   const eventsRes = await fetch(
     `${baseUrl}/api/sessions/demo-cc-2/events?kinds=tool_start,tool_end`

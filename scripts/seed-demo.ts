@@ -1,8 +1,9 @@
 /**
  * Demo fleet seeder: posts a scripted set of sessions via the REAL ingest routes.
- * Run standalone: bun scripts/seed-demo.ts [ARGUS_URL]
+ * Run standalone: ARGUS_URL=http://127.0.0.1:27487 bun scripts/seed-demo.ts
+ * (ARGUS_URL env var optional; defaults to http://127.0.0.1:27487)
  *
- * Exports seedDemo(baseUrl) → { posted, sessions } for use in e2e tests.
+ * Exports seedDemo(baseUrl) → { posted, sessions, perSession } for use in e2e tests.
  *
  * Sessions and their expected statuses:
  *   demo-cc-1  (CC, web-shop)    → needs_you  (unresolved permission_request)
@@ -463,15 +464,18 @@ async function seedPi1(baseUrl: string): Promise<number> {
 
 export async function seedDemo(
   baseUrl: string
-): Promise<{ posted: number; sessions: string[] }> {
-  let posted = 0;
-  posted += await seedCc1(baseUrl);
-  posted += await seedCc2(baseUrl);
-  posted += await seedPi1(baseUrl);
+): Promise<{ posted: number; sessions: string[]; perSession: Record<string, number> }> {
+  const perSession: Record<string, number> = {
+    "demo-cc-1": await seedCc1(baseUrl),
+    "demo-cc-2": await seedCc2(baseUrl),
+    "demo-pi-1": await seedPi1(baseUrl),
+  };
+  const posted = Object.values(perSession).reduce((a, b) => a + b, 0);
 
   return {
     posted,
-    sessions: ["demo-cc-1", "demo-cc-2", "demo-pi-1"],
+    sessions: Object.keys(perSession),
+    perSession,
   };
 }
 
@@ -496,15 +500,18 @@ if (import.meta.main) {
     console.log("─────────────────────────────────────────────────");
     for (const sid of result.sessions) {
       const status = expected[sid] ?? "?";
-      console.log(`  ${sid.padEnd(14)} ${status.padEnd(16)} (part of ${result.posted} total)`);
+      const n = result.perSession[sid] ?? 0;
+      console.log(`  ${sid.padEnd(14)} ${status.padEnd(16)} ${String(n).padStart(4)}`);
     }
     console.log("─────────────────────────────────────────────────");
     console.log(`  Total events posted: ${result.posted}`);
     console.log();
     console.log("Notes:");
     console.log("  demo-cc-1  → needs_you (unresolved PermissionRequest ~30s ago)");
-    console.log("  demo-cc-2  → working   (last tool_end ~5s ago)");
-    console.log("  demo-pi-1  → idle      (heartbeat 10s ago, last activity 3min ago)");
+    console.log("  demo-cc-2  → working   (last tool_end ~5s ago; valid ~55s after seeding,");
+    console.log("               then decays to idle/done as the activity window lapses)");
+    console.log("  demo-pi-1  → idle      (heartbeat 10s ago, last activity 3min ago;");
+    console.log("               heartbeat decays ~50s after seeding → status drifts to done)");
     console.log("  gap event  → timeline only (not in /api/snapshot gaps table)");
     console.log();
   } catch (err) {
