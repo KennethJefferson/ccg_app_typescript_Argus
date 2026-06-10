@@ -71,3 +71,18 @@ test("priority: needs_you > error > working", () => {
                           ev("tool_end", 30_000, { status: "error" }), ev("tool_end", 20_000, { status: "error" }), ev("tool_end", 10_000, { status: "error" })] });
   expect(s.status).toBe("needs_you");
 });
+test("two unresolved permissions: attention anchors to the OLDEST wait", () => {
+  const s = at({ events: [ev("permission_request", 45 * 60_000, { call_id: "old" }),
+                          ev("permission_request", 5 * 60_000, { call_id: "new" })] });
+  expect(s.status).toBe("needs_you");
+  expect(s.attentionSinceTs).toBe(new Date(T0 - 45 * 60_000).toISOString());
+  expect(s.staleAttention).toBe(true);
+});
+test("terminal API-error event → error; sticky unwindowed; cleared by later success", () => {
+  expect(at({ events: [ev("error", 5_000)] }).status).toBe("error");
+  expect(at({ events: [ev("error", 10 * 60_000)], liveness: { pidFreshMs: 2_000, heartbeatFreshMs: null } }).status).toBe("error");
+  expect(at({ events: [ev("error", 60_000), ev("tool_end", 5_000, { status: "ok" })] }).status).toBe("working");
+});
+test("empty view (zero events, no liveness): done — pinned choice, see comment", () => {
+  expect(at({ events: [] }).status).toBe("done");
+});

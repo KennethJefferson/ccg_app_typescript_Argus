@@ -43,7 +43,7 @@ export function deriveStatus(v: SessionView, nowMs: number): StatusResult {
     const resolved = evs.some((s, j) => j > i && (
       (isPerm && (s.kind === "tool_end" || s.kind === "permission_decision") && s.call_id != null && s.call_id === e.call_id) ||
       RESOLVER_KINDS.has(s.kind)));
-    attn = resolved ? attn : e;               // keep the LAST unresolved attention event
+    attn = resolved ? attn : (attn ?? e);     // keep the FIRST unresolved = oldest wait (fleet sorts oldest-first)
   }
   if (!attn && lastActivity?.kind === "tool_start" && ageMs(lastActivity) >= INFER_WAIT) {
     const i = evs.indexOf(lastActivity);
@@ -53,14 +53,18 @@ export function deriveStatus(v: SessionView, nowMs: number): StatusResult {
   if (attn) return { status: "needs_you", inferred,
     attentionSinceTs: attn.ts, staleAttention: ageMs(attn) > STALE_ATTN };
 
-  // error: burst of ≥3 tool_end errors in window, sticky until LATER successful activity
-  const errs = evs.filter(e => e.kind === "tool_end" && e.status === "error" && ageMs(e) <= ERR_WIN);
-  if (errs.length >= ERR_N) {
-    const li = evs.indexOf(errs[errs.length - 1]!);
-    const successAfter = evs.some((s, j) => j > li &&
-      ACTIVITY_KINDS.has(s.kind as Kind) && !(s.kind === "tool_end" && s.status === "error"));
-    if (!successAfter) return out("error");
-  }
+  // error condition (§6.1): terminal API-error event (kind "error" — unwindowed;
+  // priority error > done is deliberate: an errored-out session surfaces as error,
+  // not done) OR burst of ≥3 tool_end errors within window. Either is sticky until
+  // a LATER successful activity (ACTIVITY_KIND that is neither an error kind nor an
+  // error tool_end).
+  const successAfter = (i: number) => evs.some((s, j) => j > i &&
+    ACTIVITY_KINDS.has(s.kind as Kind) && s.kind !== "error" && !(s.kind === "tool_end" && s.status === "error"));
+  const lastApiErr = evs.findLastIndex(e => e.kind === "error");
+  const burst = evs.filter(e => e.kind === "tool_end" && e.status === "error" && ageMs(e) <= ERR_WIN);
+  const burstLastIdx = burst.length >= ERR_N ? evs.indexOf(burst[burst.length - 1]!) : -1;
+  if ((lastApiErr !== -1 && !successAfter(lastApiErr)) || (burstLastIdx !== -1 && !successAfter(burstLastIdx)))
+    return out("error");
 
   const silence = lastActivity ? ageMs(lastActivity) : Infinity;
   // terminal events are tombstones, not work: they never pin "working", but activity
@@ -69,6 +73,9 @@ export function deriveStatus(v: SessionView, nowMs: number): StatusResult {
   if (v.endedSeen) return out("done");
   if (alive && silence > ACT_WIN) return out("idle");
   if (lastActivity && (lastActivity.kind === "stop" || lastActivity.kind === "turn_end") && silence > ACT_WIN) return out("idle");
+  // Zero-event views resolve to done via the Infinity-silence branch — realistic
+  // producers are pruned-ancient sessions (done is right) and registry-only live
+  // sessions (alive → idle). Pinned by fixture.
   if (!alive && silence > DONE_SIL) return out("done");
   return out("unknown");
 
