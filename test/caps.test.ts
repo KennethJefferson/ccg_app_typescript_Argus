@@ -16,3 +16,18 @@ test("capPayload caps text/args/results fields per §11.3", () => {
   expect(p.note).toBe("ok");
   expect(CAPS.text).toBe(32_000); expect(CAPS.args).toBe(16_000); expect(CAPS.results).toBe(32_000);
 });
+test("args object cap is byte-aware (emoji bypass regression)", () => {
+  const p = capPayload({ tool_input: { e: "😀".repeat(7_000) } });   // ~28KB utf8, ~14k chars
+  expect(new TextEncoder().encode(JSON.stringify(p.tool_input)).length).toBeLessThan(17_000);
+});
+test("unserializable args value does not throw", () => {
+  const cyc: any = {}; cyc.self = cyc;
+  const p = capPayload({ tool_input: cyc });
+  expect((p.tool_input as any).__truncated).toBe(true);
+  expect((p.tool_input as any).head).toBe("[unserializable]");
+});
+test("truncateToBytes boundary: exact size unchanged; maxBytes<=0 throws", () => {
+  const s = "abc";
+  expect(truncateToBytes(s, 3)).toBe("abc");
+  expect(() => truncateToBytes(s, 0)).toThrow(RangeError);
+});

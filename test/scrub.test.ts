@@ -8,3 +8,18 @@ test("masks values of secret-looking keys, recursively, counting", () => {
   expect((value as any).arr[0].password).toBe("***");
   expect(count).toBe(3);
 });
+test("diamond (shared) refs are NOT marked circular; true cycles are", () => {
+  const shared = { x: 1 };
+  const { value } = scrub({ a: shared, b: shared });
+  expect((value as any).b).toEqual({ x: 1 });
+  const cyc: any = { name: "a" }; cyc.self = cyc;
+  const r = scrub(cyc);
+  expect((r.value as any).self).toBe("[circular]");
+});
+test("non-plain objects pass through untouched; top-level primitives too", () => {
+  const d = new Date(0);
+  const { value, count } = scrub({ when: d, token: "x" });
+  expect((value as any).when).toBe(d);
+  expect(count).toBe(1);
+  expect(scrub("plain").value).toBe("plain");
+});

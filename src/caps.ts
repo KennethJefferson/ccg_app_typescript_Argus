@@ -8,7 +8,12 @@ export const CAPS = {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+/**
+ * Byte-aware truncation. The returned string is content (≤ maxBytes bytes)
+ * PLUS a ~25-byte "…[truncated N bytes]" suffix — the cap is approximate by design.
+ */
 export function truncateToBytes(s: string, maxBytes: number): string {
+  if (maxBytes <= 0) throw new RangeError("maxBytes must be > 0");
   const encoded = encoder.encode(s);
   if (encoded.length <= maxBytes) return s;
 
@@ -45,8 +50,14 @@ export function capPayload(
       if (typeof val === "string") {
         out[key] = truncateToBytes(val, CAPS.args);
       } else if (val !== null && typeof val === "object") {
-        const json = JSON.stringify(val);
-        if (json.length > CAPS.args) {
+        let json: string;
+        try {
+          json = JSON.stringify(val)!;
+        } catch {
+          out[key] = { __truncated: true, head: "[unserializable]" };
+          continue;
+        }
+        if (encoder.encode(json).length > CAPS.args) {
           out[key] = { __truncated: true, head: truncateToBytes(json, CAPS.args) };
         } else {
           out[key] = val;
