@@ -10,9 +10,9 @@ export const KINDS = [
 export type Kind = (typeof KINDS)[number];
 
 // §6.1: activity = everything except liveness/markers/attention-prompts
-export const ACTIVITY_KINDS: ReadonlySet<Kind> = new Set(
-  KINDS.filter(k => !["heartbeat","gap","notification"].includes(k))
-) as Set<Kind>;
+export const ACTIVITY_KINDS: ReadonlySet<Kind> = Object.freeze(
+  new Set(KINDS.filter((k): k is Kind => !["heartbeat","gap","notification"].includes(k)))
+);
 
 export const UsageSchema = z.object({
   input: z.number().int().nonnegative().default(0),
@@ -45,7 +45,7 @@ export const EnvelopeSchema = z.object({
 export type Envelope = z.infer<typeof EnvelopeSchema>;
 
 export const IngestBatchSchema = z.preprocess(
-  (v) => (v && typeof v === "object" && "events" in (v as any)) ? v
+  (v) => (v && typeof v === "object" && Object.prototype.hasOwnProperty.call(v, "events")) ? v
        : Array.isArray(v) ? { events: v } : { events: [v] },
   z.object({ events: z.array(EnvelopeSchema).min(1) })
 );

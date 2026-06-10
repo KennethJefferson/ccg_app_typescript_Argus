@@ -23,8 +23,16 @@ test("usage defaults + cost_source enum incl. unpriced (§4.1)", () => {
   expect(() => EnvelopeSchema.parse({ source:"pi", session_id:"s", ts:"x", kind:"stop", payload:{},
     usage:{ cost_source:"guessed" } })).toThrow();
 });
+test("event_id is distinct across parses (factory default, not static)", () => {
+  const min = { source: "cc", session_id: "s1", ts: "2026-06-10T12:00:00Z", kind: "heartbeat", payload: {} };
+  const a = EnvelopeSchema.parse(min);
+  const b = EnvelopeSchema.parse(min);
+  expect(a.event_id).not.toBe(b.event_id);
+});
 test("IngestBatchSchema accepts {events:[...]} and a bare envelope", () => {
   const e = { source:"cc", session_id:"s", ts:"2026-06-10T00:00:00Z", kind:"stop", payload:{} };
   expect(IngestBatchSchema.parse(e).events.length).toBe(1);
   expect(IngestBatchSchema.parse({ events:[e,e] }).events.length).toBe(2);
+  expect(IngestBatchSchema.parse([e, e]).events.length).toBe(2);
+  expect(() => IngestBatchSchema.parse({ events: [] })).toThrow();
 });
