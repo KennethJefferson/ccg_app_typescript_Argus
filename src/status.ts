@@ -6,7 +6,7 @@ import { logicalCompare } from "./order";
 
 export interface ViewEvent {
   kind: string; ts: string; seq: number | null; received_at: string;
-  call_id?: string | null; status?: string | null; name?: string; ingest_path?: string;
+  call_id?: string | null; status?: string | null; name?: string;
 }
 export interface SessionView {
   events: ViewEvent[];                       // any order; deriveStatus sorts logically
@@ -27,7 +27,7 @@ const TERMINAL_KINDS = new Set(["session_end", "agent_end"]);
 export function deriveStatus(v: SessionView, nowMs: number): StatusResult {
   const evs = [...v.events].sort(logicalCompare);
   const ageMs = (e: ViewEvent) => nowMs - Date.parse(e.ts);
-  const lastActivity = [...evs].reverse().find(e => ACTIVITY_KINDS.has(e.kind as Kind));
+  const lastActivity = evs.findLast(e => ACTIVITY_KINDS.has(e.kind as Kind));
   const alive = (v.liveness.pidFreshMs != null && v.liveness.pidFreshMs < PID_FRESH)
              || (v.liveness.heartbeatFreshMs != null && v.liveness.heartbeatFreshMs < HB_FRESH);
 
@@ -43,8 +43,9 @@ export function deriveStatus(v: SessionView, nowMs: number): StatusResult {
     const resolved = evs.some((s, j) => j > i && (
       (isPerm && (s.kind === "tool_end" || s.kind === "permission_decision") && s.call_id != null && s.call_id === e.call_id) ||
       RESOLVER_KINDS.has(s.kind)));
-    attn = resolved ? attn : (attn ?? e);     // keep the FIRST unresolved = oldest wait (fleet sorts oldest-first)
+    if (!resolved) attn ??= e;                // keep the FIRST unresolved = oldest wait (fleet sorts oldest-first)
   }
+  // §6.4: deliberately path-agnostic — inferred attention applies whenever push signals are missing (hooks-up-but-collector-down included)
   if (!attn && lastActivity?.kind === "tool_start" && ageMs(lastActivity) >= INFER_WAIT) {
     const i = evs.indexOf(lastActivity);
     const ended = evs.some((s, j) => j > i && s.kind === "tool_end" && s.call_id != null && s.call_id === lastActivity.call_id);

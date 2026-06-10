@@ -28,8 +28,8 @@ test("notification needs_you + successor clear", () => {
   expect(at({ events: [ev("notification", 20_000, { name: "permission_prompt" })] }).status).toBe("needs_you");
   expect(at({ events: [ev("notification", 20_000, { name: "permission_prompt" }), ev("assistant_message", 1_000)] }).status).not.toBe("needs_you");
 });
-test("inferred needs_you: tail-only assistant tool_use waiting ≥5s", () => {
-  const s = at({ events: [ev("tool_start", 6_000, { call_id: "t1", ingest_path: "tail" })] });
+test("inferred needs_you: dangling tool_start waiting ≥5s (path-agnostic)", () => {
+  const s = at({ events: [ev("tool_start", 6_000, { call_id: "t1" })] });
   expect(s.status).toBe("needs_you"); expect(s.inferred).toBe(true);
 });
 test("error burst (≥3 tool_end errors in 60s) and sticky-until-success", () => {
@@ -85,4 +85,20 @@ test("terminal API-error event → error; sticky unwindowed; cleared by later su
 });
 test("empty view (zero events, no liveness): done — pinned choice, see comment", () => {
   expect(at({ events: [] }).status).toBe("done");
+});
+test("agent_end is a terminal kind: does not pin working", () => {
+  expect(at({ events: [ev("agent_end", 1_000)], endedSeen: true }).status).toBe("done");
+});
+test("permission_decision resolves a permission (same call_id)", () => {
+  const s = at({ events: [ev("permission_request", 30_000, { call_id: "c1" }), ev("permission_decision", 10_000, { call_id: "c1" })] });
+  expect(s.status).not.toBe("needs_you");
+});
+test("resumed session: activity logically after an end event revives working over done", () => {
+  const s = at({ events: [ev("session_end", 70_000), ev("user_prompt", 5_000)], endedSeen: true });
+  expect(s.status).toBe("working");
+});
+test("competing dangling tool_starts: inferred anchors to the NEWEST (LAST_ACTIVITY semantics — deliberately asymmetric with confirmed's oldest anchor)", () => {
+  const s = at({ events: [ev("tool_start", 60_000, { call_id: "a" }), ev("tool_start", 8_000, { call_id: "b" })] });
+  expect(s.status).toBe("needs_you"); expect(s.inferred).toBe(true);
+  expect(s.attentionSinceTs).toBe(new Date(T0 - 8_000).toISOString());
 });
