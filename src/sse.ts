@@ -63,7 +63,8 @@ export class SseHub {
    *       may not line up with the client's cursor).
    *    2. lastEventId == null → no reset (fresh client; it bootstraps via /api/snapshot
    *       and has nothing to replay).
-   *    3. unparseable lastEventId (empty/NaN/fractional) → reset (cursor untrustworthy).
+   *    3. non-decimal lastEventId → reset (strict /^\d+$/: the server only ever emits
+   *       plain decimal ids, so "1e3"/"+2"/"-1"/empty are hand-crafted → untrustworthy).
    *    4. empty events table + non-null cursor → reset (post-prune-all there is nothing
    *       to replay against; client must resync).
    *    5. cursor n: replay starts at n+1, gapless iff n+1 >= oldest, i.e. n >= oldest-1.
@@ -79,8 +80,8 @@ export class SseHub {
     if (lastEventId == null) return hello(false);
 
     const trimmed = lastEventId.trim();
-    const n = trimmed === "" ? NaN : Number(trimmed);
-    if (!Number.isInteger(n)) return hello(true);
+    if (!/^\d+$/.test(trimmed)) return hello(true);
+    const n = Number(trimmed);
 
     if (maxRowid === 0) return hello(true); // empty table, non-null cursor
 
@@ -90,8 +91,10 @@ export class SseHub {
     return hello(n < oldest - 1);
   }
 
-  /** Page events strictly after `rowid`, ascending — the Last-Event-ID / ?since replay path. */
+  /** Page events strictly after `rowid`, ascending — the Last-Event-ID / ?since replay path.
+   *  limit clamped to a non-negative integer: SQLite treats LIMIT -1 as UNBOUNDED. */
   replaySince(rowid: number, limit = 500): EventRow[] {
+    limit = Math.max(0, Math.trunc(limit));
     const rows = this.db.raw
       .query<EventRow, [number, number]>(
         `SELECT id, event_id, source, source_app, session_id, agent_id, seq, ts, kind, name,
@@ -112,9 +115,13 @@ export class SseHub {
   }
 
   /** id = "s:<sid>:<version>" — version-rebase key, never a stream cursor. The whole
-   *  delta/row passes through as data (clients rebase by session_version). */
+   *  delta/row passes through as data (clients rebase by session_version).
+   *  CR/LF stripped from the id: the Envelope schema doesn't exclude control chars in
+   *  session_id (api.ts-level note), and a newline-bearing id must never split the
+   *  `id:` line into injected frame fields. */
   sessionFrame(sessionRow: SessionDelta & Record<string, unknown>): string {
-    return frame("argus.session", `s:${sessionRow.session_id}:${sessionRow.session_version}`, sessionRow);
+    const safeId = `s:${sessionRow.session_id}:${sessionRow.session_version}`.replace(/[\r\n]/g, "");
+    return frame("argus.session", safeId, sessionRow);
   }
 
   helloFrame(h: Hello): string {
@@ -139,10 +146,19 @@ export class SseHub {
    *  adapts the real Bun stream): unflushed bytes accrue in `buffered`; over the cap the
    *  client is killed (close + dead flag + removed) and reconnects via the snapshot path.
    *  A successful write means the sink drained → counter resets. `.length` counts UTF-16
-   *  code units, not UTF-8 bytes — same cheap consistent estimate writer.ts uses. */
+   *  code units, not UTF-8 bytes — same cheap consistent estimate writer.ts uses.
+   *  A THROWING write (half-closed socket → EPIPE) is contained here: reap this client
+   *  and return, so a broadcast loop never aborts and starves the remaining clients. */
   pushToClient(c: SseClient, text: string): void {
     if (c.dead) return;
-    const ok = c.sink.write(text);
+    let ok = false;
+    try { ok = c.sink.write(text); }
+    catch {
+      c.dead = true;
+      try { c.sink.close(); } catch { /* sink already gone */ }
+      this.clientSet.delete(c);
+      return;
+    }
     if (ok) { c.buffered = 0; return; }
     c.buffered += text.length;
     if (c.buffered > this.maxClientBuffer) {

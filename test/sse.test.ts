@@ -39,3 +39,26 @@ test("slow client: buffered bytes over cap → kill flag", () => {
   hub.pushToClient(c, "x".repeat(50));
   expect(c.dead).toBe(true);
 });
+test("helloFor: garbage/non-decimal cursors reset; empty table + cursor resets; boundary n=oldest-1 valid", async () => {
+  const db = tmpDb();
+  const hub0 = new SseHub(db, "r");
+  expect(hub0.helloFor("5").reset).toBe(true);                  // empty table + cursor
+  const w = new Writer(db, { flushMs: 1 });
+  for (let i = 1; i <= 3; i++) w.enqueue(EnvelopeSchema.parse(mkEnv({ seq: i, kind: "stop" })));
+  await w.flushNow();
+  const hub = new SseHub(db, "r");
+  for (const bad of ["abc", "", "2.5", "1e3", "+2", "-1"]) expect(hub.helloFor(bad).reset).toBe(true);
+  expect(hub.helloFor("0").reset).toBe(false);                  // n = oldest-1 → gapless, valid
+});
+test("broadcast survives a throwing sink: healthy clients receive, thrower reaped", () => {
+  const hub = new SseHub(tmpDb(), "r");
+  const got: string[] = [];
+  const good = (tag: string) => ({ write: (t: string) => { got.push(tag); return true; }, close: () => {} });
+  hub.addClient(good("g1") as any, null);
+  const bad = hub.addClient({ write: () => { throw new Error("EPIPE"); }, close: () => {} } as any, null);
+  hub.addClient(good("g2") as any, null);
+  hub.broadcastEvents([{ id: 1, kind: "stop", payload: "{}" } as any]);
+  expect(got).toEqual(["g1", "g2"]);
+  expect(bad.dead).toBe(true);
+  expect(hub.clients()).toBe(2);
+});
