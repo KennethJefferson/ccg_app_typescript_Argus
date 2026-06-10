@@ -66,6 +66,18 @@ test("unkeyed NON-usage row is elected (it's the only representation; counts are
   expect(elected(db)[0].elected).toBe(1);
 });
 
+test("cost-only usage (zero tokens) is usage-bearing: beats token-less push; quarantined when unkeyed", () => {
+  const db = tmpDb();
+  ingestWithElection(db, cc({ ingest_path:"hook", seq:1, payload:{ message:{ id:"mc" } } }));
+  ingestWithElection(db, cc({ ingest_path:"tail", payload:{ message:{ id:"mc" } },
+    usage:{ input:0, output:0, cache_read:0, cache_write:0, cost_usd:0.05, cost_source:"reported" } }));
+  const rows = db.raw.query("SELECT ingest_path, elected FROM events ORDER BY id").all() as any[];
+  expect(rows.find(r => r.ingest_path === "tail")!.elected).toBe(1);
+  expect(rows.find(r => r.ingest_path === "hook")!.elected).toBe(0);
+  ingestWithElection(db, cc({ payload:{}, usage:{ input:0, output:0, cache_read:0, cache_write:0, cost_usd:0.01, cost_source:"reported" } }));
+  expect(Number(db.getMeta("unkeyed_usage_rows"))).toBe(1);
+});
+
 test("replay of same push (source,session,seq) is a no-op", () => {
   const db = tmpDb();
   const e = cc({ seq: 7, payload:{ message:{ id:"m3" } } });

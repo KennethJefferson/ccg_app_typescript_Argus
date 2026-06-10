@@ -1,6 +1,7 @@
 import { test as t, expect as e } from "bun:test";
 import { tmpDb, mkEnv } from "./helpers";
 import { Writer } from "../src/writer";
+import { ingestWithElection } from "../src/election";
 import { EnvelopeSchema } from "../src/types";
 t("enqueue → flush batches in one txn; onFlush reports rowids + sessions", async () => {
   const db = tmpDb(); const seen: number[] = [];
@@ -17,6 +18,18 @@ t("two-tier backpressure: accepts under limits, rejects over depth OR bytes (§5
   e(w.enqueue(EnvelopeSchema.parse(mkEnv({ seq: 4, kind: "stop" })))).toBe(false);   // depth
   const w2 = new Writer(db, { maxQueue: 1000, maxQueueBytes: 10 });
   e(w2.enqueue(EnvelopeSchema.parse(mkEnv({ seq: 9, kind: "stop" })))).toBe(false);  // bytes
+});
+
+t("outer transaction rollback undoes ingests, elections, and counters (savepoint contract)", () => {
+  const db = tmpDb();
+  try {
+    db.raw.transaction(() => {
+      ingestWithElection(db, EnvelopeSchema.parse(mkEnv({ seq: 1, kind: "assistant_message", payload: { message: { id: "mx" } } })));
+      throw new Error("abort");
+    })();
+  } catch {}
+  e((db.raw.query("SELECT COUNT(*) c FROM events").get() as any).c).toBe(0);
+  e((db.raw.query("SELECT COUNT(*) c FROM msg_index").get() as any).c).toBe(0);
 });
 
 t("poison event rolls back alone, bumps ingest_failed_events, batch survives", async () => {
