@@ -93,8 +93,10 @@ test("oversize ingest batch → 413 + oversize_batches counter (§11.3)", async 
   const { app, db } = rig();
   const r = await post(app, "/api/ingest/pi", { events: [], pad: "x".repeat(4 * 1024 * 1024 + 64) });
   expect(r.status).toBe(413);
-  expect(await r.json()).toMatchObject({ error: "batch too large" });
+  expect(await r.json()).toMatchObject({ error: "batch_too_large" });
   expect(db.getMeta("oversize_batches")).toBe("1");
+  const st = await (await app.request("/api/status", { headers: { host: "127.0.0.1:27487" } })).json();
+  expect(st.counters.oversize_batches).toBe(1);
 });
 test("CORS: preflight gets Access-Control-Allow-Origin only when corsOrigin configured", async () => {
   const preflight = (app: any) => app.request("/api/snapshot", { method: "OPTIONS",
@@ -106,4 +108,68 @@ test("CORS: preflight gets Access-Control-Allow-Origin only when corsOrigin conf
   const { app: plain } = rig();
   const blocked = await preflight(plain);
   expect(blocked.headers.get("access-control-allow-origin")).toBeNull();
+});
+test("§4.4 hook map completion: UserPromptSubmit → user_prompt; PermissionDenied resolves needs_you", async () => {
+  const { app, db } = rig();
+  // UserPromptSubmit must store as user_prompt (a status-machine resolver), not custom
+  const up = await post(app, "/api/ingest/cc",
+    { hook_event_name: "UserPromptSubmit", session_id: "sup1", cwd: "/x/u", prompt: "hi",
+      ts: "2026-06-10T11:59:57Z" });
+  expect(up.status).toBe(202);
+  await new Promise(res => setTimeout(res, 30));
+  const upRow = db.raw.query<{ kind: string }, [string]>(
+    "SELECT kind FROM events WHERE session_id = ?").get("sup1");
+  expect(upRow?.kind).toBe("user_prompt");
+
+  // PermissionRequest alone → needs_you ...
+  await post(app, "/api/ingest/cc",
+    { hook_event_name: "PermissionRequest", session_id: "perm1", cwd: "/x/p",
+      tool_name: "Bash", tool_use_id: "p1", ts: "2026-06-10T11:59:50Z" });
+  await new Promise(res => setTimeout(res, 30));
+  const pending = db.raw.query<{ status: string }, [string]>(
+    "SELECT status FROM sessions WHERE session_id = ?").get("perm1");
+  expect(pending?.status).toBe("needs_you");
+
+  // ... and PermissionDenied (same tool_use_id → payload.call_id) resolves it
+  const deny = await post(app, "/api/ingest/cc",
+    { hook_event_name: "PermissionDenied", session_id: "perm1", cwd: "/x/p",
+      tool_name: "Bash", tool_use_id: "p1", ts: "2026-06-10T11:59:55Z" });
+  expect(deny.status).toBe(202);
+  await new Promise(res => setTimeout(res, 30));
+  const denyRow = db.raw.query<{ kind: string }, [string]>(
+    "SELECT kind FROM events WHERE session_id = ? ORDER BY id DESC LIMIT 1").get("perm1");
+  expect(denyRow?.kind).toBe("permission_decision");
+  const resolved = db.raw.query<{ status: string }, [string]>(
+    "SELECT status FROM sessions WHERE session_id = ?").get("perm1");
+  expect(resolved?.status).not.toBe("needs_you");
+});
+test("argus.session frames carry the full session row (§8.2)", async () => {
+  const { app } = rig();
+  const frames: string[] = [];
+  (app as any).ctx.hub.addClient({ write(t: string) { frames.push(t); return true; }, close() {} });
+  await post(app, "/api/ingest/cc", mkEnv({ seq: 1 }));
+  await new Promise(res => setTimeout(res, 30));
+  const sf = frames.find(f => f.startsWith("event: argus.session"));
+  expect(sf).toBeDefined();
+  const data = JSON.parse(sf!.split("data: ")[1]!);
+  for (const k of ["cost_usd", "context_pct", "attention_since"]) expect(data).toHaveProperty(k);
+  expect(data.session_version).toBe(1);
+  expect(data.status).toBeDefined();
+});
+test("unknown /api path → JSON 404 envelope", async () => {
+  const { app } = rig();
+  const r = await app.request("/api/nope", { headers: { host: "127.0.0.1:27487" } });
+  expect(r.status).toBe(404);
+  expect(await r.json()).toMatchObject({ error: "not_found" });
+});
+test("PUT /api/pricing upserts with ISO updated_at", async () => {
+  const { app } = rig({ adminToken: "ADM" });
+  const hdrs = { host: "127.0.0.1:27487", "x-argus-token": "ADM", "content-type": "application/json" };
+  const put = await app.request("/api/pricing/test-model", { method: "PUT", headers: hdrs,
+    body: JSON.stringify({ provider: "anthropic", match_kind: "exact", in_per_mtok: 1,
+      out_per_mtok: 2, cache_r_per_mtok: 0.1, cache_w_per_mtok: 0.2, context_window: 200000 }) });
+  expect(put.status).toBe(200);
+  const rows = (await (await app.request("/api/pricing", { headers: hdrs })).json()).pricing;
+  const row = rows.find((p: any) => p.pattern === "test-model");
+  expect(row.updated_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
 });

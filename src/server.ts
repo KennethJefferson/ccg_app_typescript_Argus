@@ -9,7 +9,7 @@ import { loadConfig } from "./config";
 import { openDb } from "./db";
 import { detectRestartGap } from "./gaps";
 import { seedPricing, type PricingRow } from "./cost";
-import { buildApp, type BroadcastableDelta } from "./api";
+import { buildApp, enrichDeltas } from "./api";
 
 const cfg = loadConfig(process.env);
 const db = openDb(cfg.dbPath);
@@ -45,7 +45,8 @@ const aliveTimer = setInterval(() => {
   hub.heartbeat();
 }, 15_000);
 const sweepTimer = setInterval(() => {
-  hub.broadcastSessions(derive.sweep() as BroadcastableDelta[]);
+  // Full-row enrichment (§8.2): argus.session frames carry the whole session row.
+  hub.broadcastSessions(enrichDeltas(db, derive.sweep()));
 }, 5_000);
 (aliveTimer as { unref?: () => void }).unref?.();
 (sweepTimer as { unref?: () => void }).unref?.();

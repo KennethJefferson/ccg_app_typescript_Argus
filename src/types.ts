@@ -44,9 +44,10 @@ export const EnvelopeSchema = z.object({
 });
 export type Envelope = z.infer<typeof EnvelopeSchema>;
 
-export const IngestBatchSchema = z.preprocess(
-  (v) => (v && typeof v === "object" && Object.prototype.hasOwnProperty.call(v, "events")) ? v
-       : Array.isArray(v) ? { events: v } : { events: [v] },
-  z.object({ events: z.array(EnvelopeSchema).min(1) })
-);
+// NOTE: a batch-level IngestBatchSchema used to live here; removed as
+// production-dead. The ingest routes (api.ts) hand-roll the {events:[...]}
+// unwrap ON PURPOSE: z.array(EnvelopeSchema) is all-or-nothing, which would
+// reject a whole batch over one bad item — the §8 contract is per-item
+// accounting ({accepted, rejected}), enforced by the pipeline's per-item parse.
+
 export type SessionStatus = "needs_you"|"working"|"idle"|"done"|"error"|"unknown";

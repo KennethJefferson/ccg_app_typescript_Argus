@@ -57,12 +57,24 @@ export interface AppCtx {
 
 export type ArgusApp = Hono & { ctx: AppCtx };
 
-/** Hub broadcast params are `X & Record<string, unknown>` intersections while the
- *  pinned producers (Derive, replaySince) return plain interfaces — interfaces carry
- *  no index signature, so the seam needs a type-level adapter. Runtime no-op. */
 export type BroadcastableDelta = SessionDelta & Record<string, unknown>;
-const asBroadcastable = (deltas: SessionDelta[]): BroadcastableDelta[] =>
-  deltas as BroadcastableDelta[];
+
+/** §8.2: argus.session frames are DERIVED SNAPSHOTS — they must carry the full
+ *  sessions row (cost_usd, context_pct, attention_since, ...), not the 3-field
+ *  SessionDelta the derive engine returns. One IN-list SELECT per batch; the
+ *  delta's own fields are spread LAST so status/session_version always reflect
+ *  the recompute that triggered the frame. A row missing (pruned between
+ *  recompute and select) degrades to the bare delta — still version-correct.
+ *  Shared by the onFlush wiring here and server.ts's 5s sweep broadcast. */
+export function enrichDeltas(db: ArgusDb, deltas: SessionDelta[]): BroadcastableDelta[] {
+  if (deltas.length === 0) return [];
+  const qs = deltas.map(() => "?").join(",");
+  const rows = db.raw
+    .query<Record<string, unknown>, string[]>(`SELECT * FROM sessions WHERE session_id IN (${qs})`)
+    .all(...deltas.map((d) => d.session_id));
+  const byId = new Map(rows.map((r) => [r.session_id as string, r]));
+  return deltas.map((d) => ({ ...byId.get(d.session_id), ...d }));
+}
 
 // ─────────────────────── raw CC hook wrap (§4.3) ───────────────────────
 
@@ -71,6 +83,12 @@ const HOOK_KIND_MAP: Record<string, string> = {
   PostToolUse: "tool_end",
   PostToolUseFailure: "tool_end",
   PermissionRequest: "permission_request",
+  // §4.4: UserPromptSubmit MUST map to user_prompt — it is in the status
+  // machine's resolver set, so hooks-only capture clears needs_you when the
+  // user types. PermissionDenied → permission_decision resolves a pending
+  // permission_request via call_id pairing. "custom" satisfies neither.
+  UserPromptSubmit: "user_prompt",
+  PermissionDenied: "permission_decision",
   Notification: "notification",
   Stop: "stop",
   SessionStart: "session_start",
@@ -245,7 +263,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     onFlush: (r) => {
       if (r.rowids.length === 0) return; // all-duplicate batch: nothing new to fan out
       hub.broadcastEvents(rowsForIds(db, r.rowids));
-      hub.broadcastSessions(asBroadcastable(derive.onInsert(r.sessionIds)));
+      hub.broadcastSessions(enrichDeltas(db, derive.onInsert(r.sessionIds)));
     },
   });
   const pipeline = makePipeline(db, writer, { redactContent: opts.redactContent });
@@ -259,6 +277,10 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     console.error("argus api: unhandled", err);
     return c.json({ error: "internal" }, 500);
   });
+
+  // JSON envelope for authorized-but-unrouted paths (e.g. GET /api/nope) —
+  // API consumers should never see Hono's text/plain default 404.
+  app.notFound((c) => c.json({ error: "not_found" }, 404));
 
   // ── CORS (ARGUS_CORS_ORIGIN) — registered BEFORE the auth middleware so the
   // OPTIONS preflight (which carries no token) is answered by cors() and never
@@ -307,7 +329,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     catch { return { ok: false, res: c.json({ error: "invalid_json" }, 400) }; }
     if (text.length > CAPS.batch) {
       db.bumpCounter("oversize_batches");
-      return { ok: false, res: c.json({ error: "batch too large" }, 413) };
+      return { ok: false, res: c.json({ error: "batch_too_large" }, 413) };
     }
     try { return { ok: true, body: JSON.parse(text) }; }
     catch { return { ok: false, res: c.json({ error: "invalid_json" }, 400) }; }
@@ -641,6 +663,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
         scrubbed_values: counter("scrubbed_values"),
         unkeyed_usage_rows: counter("unkeyed_usage_rows"),
         ingest_failed_events: counter("ingest_failed_events"),
+        oversize_batches: counter("oversize_batches"),
       },
       unpriced_models: unpricedModels(db),
       gaps: openGaps(db),

@@ -17,10 +17,13 @@ const VARIANT_RE = /(\[\d+m\]$|-thinking$|-\d{8}$)/;
 
 export function seedPricing(db: ArgusDb, rows: PricingRow[]): void {
   const stmt = db.raw.prepare(
+    // ISO-8601 updated_at: this column is served verbatim by GET /api/pricing,
+    // so it must use the API date format ("YYYY-MM-DDTHH:MM:SS.SSSZ", same
+    // strftime as events.received_at) — datetime('now') is not ISO.
     `INSERT OR REPLACE INTO model_pricing
        (pattern, provider, match_kind, in_per_mtok, out_per_mtok,
         cache_r_per_mtok, cache_w_per_mtok, context_window, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
   );
   for (const r of rows) {
     stmt.run(r.pattern, r.provider, r.match_kind, r.in_per_mtok, r.out_per_mtok,
