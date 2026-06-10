@@ -197,6 +197,7 @@ export class ArgusDb {
   }
 
   bumpCounter(k: string, by = 1): void {
+    // A non-numeric existing value CASTs to 0 by design (meta is internal-only).
     this.raw.run(
       `INSERT INTO meta (key, value) VALUES (?, ?)
        ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + ? AS TEXT)`,
@@ -205,7 +206,7 @@ export class ArgusDb {
   }
 
   insertEventRaw(row: Record<string, unknown>): number | null {
-    const keys = Object.keys(row);
+    const keys = Object.keys(row).sort();
 
     // Validate all keys are known events columns
     for (const k of keys) {
