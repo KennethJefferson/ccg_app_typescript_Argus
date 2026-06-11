@@ -107,5 +107,7 @@ body {
   color: transparent;
 }
 
-/* Scanline texture — empty states only (§9.3). */
-.scanline { background: repeating-linear-gradient(0deg, transparent, transparent 2px, oklch(0.3 0.01 265 / 0.15) 3px); -webkit-background-clip: text; background-clip: text; }
+/* Scanline texture — empty states only (§9.3). Faint full-panel overlay (NOT
+   clipped to text; the gradient is ~95% transparent so clipping it to glyphs
+   would make the label near-invisible). */
+.scanline { background: repeating-linear-gradient(0deg, transparent, transparent 2px, oklch(0.3 0.01 265 / 0.15) 3px); }

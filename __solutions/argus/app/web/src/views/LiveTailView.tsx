@@ -16,7 +16,16 @@ export function LiveTailView() {
   const [kind, setKind] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [stick, setStick] = useState(true);
-  const nowMs = Date.now();
+  // Low-frequency tick so the pulse window's trailing edge slides on idle (bars
+  // age out even with no new events). Gated on prefers-reduced-motion in JS — a
+  // setInterval isn't covered by the CSS reduced-motion query.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const nowMs = Date.now(); // re-evaluated each 1s tick (and each event render)
 
   const filtered = useMemo(() => all.filter((e: Ev) => {
     if (source && e.source !== source) return false;
@@ -87,14 +96,15 @@ export function LiveTailView() {
         className="flex-1 overflow-auto">
         <div style={{ height: v.getTotalSize(), position: "relative" }}>
           {v.getVirtualItems().map((vi) => (
-            <div key={vi.key} style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${vi.start}px)` }}>
+            <div key={vi.key} data-index={vi.index} ref={v.measureElement}
+              style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${vi.start}px)` }}>
               <EventRow e={filtered[vi.index]!} />
             </div>
           ))}
         </div>
         {filtered.length === 0 && (
-          <div className="mt-20 text-center font-mono text-sm text-[oklch(0.45_0.01_265)]">
-            <span className="scanline">waiting for events…</span>
+          <div className="scanline flex min-h-[40vh] items-center justify-center">
+            <span className="font-mono text-sm text-[oklch(0.45_0.01_265)]">waiting for events…</span>
           </div>
         )}
       </div>
