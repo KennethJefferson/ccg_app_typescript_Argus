@@ -2,32 +2,42 @@
 
 > *Argus Panoptes, the hundred-eyed watchman. "Every agent. Every move. Live."*
 
-A **TypeScript/Bun-based observability application**: one local web deck showing every Claude Code (CC) and PI agent on your machine — live state, history, and cost — grouped attention-first (**Needs You → Working → Idle → Done**). This repository is the complete project: research corpus, externally-audited design, the shipped core engine, audit trail, and session transcripts — created end-to-end by Claude Code.
+A **TypeScript/Bun-based observability application**: one local web deck showing every Claude Code (CC) and PI agent on your machine — live state, history, and cost — grouped attention-first (**Needs You → Working → Idle → Done**). This repository is the complete project: research corpus, externally-audited design, the **fully shipped** engine + capture plane + web UI + ops packaging, audit trail, and session transcripts — created end-to-end by Claude Code.
 
-## Status
+## Status — feature-complete (all 4 plans shipped)
 
 | Phase | State |
 |---|---|
 | Research (8 parallel passes, 21 reference repos) | ✅ `__research/` |
 | Design v2.1 — externally audited (13-branch grill, all fixes folded in) | ✅ `__solutions/argus/design/DESIGN.md` |
-| **Plan 1 — core engine** (envelope → election → status → cost → SSE/REST) | ✅ **shipped** — tag `core-v0.1`, 123 tests / 0 fail |
-| Plan 2 — capture plane (parsers, tailer, CC shim, PI extension, installers) | ⬜ next |
-| Plan 3 — web UI (Fleet / Live Tail / Session / Usage / Status) | ⬜ |
-| Plan 4 — Docker, ops batch files, verify suite | ⬜ |
+| **Plan 1 — core engine** (envelope → election → status → cost → SSE/REST) | ✅ tag `core-v0.1` |
+| **Plan 2 — capture plane** (parsers, tailer, CC shim, PI extension, installers) | ✅ tag `capture-v0.2` |
+| **Plan 3 — web UI** (Fleet / Live Tail / Session / Usage / Status) | ✅ tag `ui-v0.3` |
+| **Plan 4 — Docker, ops batch files, verify suite, hardening** | ✅ tag `ops-v0.4` |
 
-## Quickstart (core engine, works today)
+**Green across the board:** server **225 tests / 0 fail** + typecheck; web **74 / 0** + typecheck + build; Playwright e2e **3 pass**; `verify.bat` smoke passes end-to-end under Docker.
 
+## Quickstart
+
+**Dev (Bun, hot-reload):**
 ```bash
 cd __solutions/argus/app
 bun install
-bun test            # 123 pass
+bun test ./test     # 225 pass   (NOT bare `bun test` — it crawls gitignored __references/)
 bun run typecheck   # clean
-bun run dev         # serves http://127.0.0.1:27487
+bun run dev         # serves http://127.0.0.1:27487 (deck at /, API + SSE)
 ARGUS_URL=http://127.0.0.1:27487 bun run seed   # demo fleet
-curl http://127.0.0.1:27487/api/snapshot        # needs_you / working / idle derive live
 ```
 
-See `__solutions/argus/app/README.md` for the API table and env vars, and `USAGE.md` for the full project tour.
+**Container (Docker Desktop):**
+```bash
+cd __solutions/argus/app
+copy .env.example .env      # then set ARGUS_CLAUDE_DIR / ARGUS_PI_DIR to your home paths
+start.bat                   # build + compose up + wait healthy → open http://127.0.0.1:27487/
+verify.bat                  # smoke: suites + ephemeral compose shape-assert + zero-egress gate
+```
+
+See `__solutions/argus/app/README.md` for the API table and env vars, `__solutions/argus/app/README.ops.md` for the operator runbook (batch files, backup, degraded mode, installers), and `USAGE.md` for the full project tour.
 
 ## Repository layout
 
@@ -47,11 +57,11 @@ __templates/, .claude/ Project scaffolding
 
 1. **Research:** 8 parallel agents swept X, Reddit, GitHub (15+ repos cloned), IndyDevDan's blueprints, OTel docs, and local CC/PI ground truth → `__research/00-SYNTHESIS.md` (15 locked decisions).
 2. **Design audit ("grill"):** a Claude persona panel interrogated the design branch-by-branch; **every verdict was cast by an external model (Codex/GPT-5.5)** via the PI team-bridge. 13 confirmed defects → folded into DESIGN v2.
-3. **Build:** subagent-driven development — fresh implementer per task, two-stage review (spec compliance, then code quality) per task, ~30 real defects caught pre-merge (including a redact-mode bug that would have silently zeroed all cost accounting). 10 contract clarifications discovered during build → DESIGN.md Appendix B (binding on Plans 2–4).
+3. **Build:** subagent-driven development across all four plans — fresh implementer per task, two-stage review (spec compliance, then code quality) per task, a real defect caught nearly every task pre-merge (including a redact-mode bug that would have silently zeroed all cost accounting, and a zero-egress gate that was a no-op until a final-task review proved it). 18 contract clarifications discovered during build → DESIGN.md Appendix B (each binding on later plans). Every milestone tagged only after a green whole-suite + (where applicable) live verification.
 
 ## Skill dependencies
 
-**To run the app:** none — just [Bun](https://bun.sh) ≥ 1.3 (and Docker for Plan 4 later).
+**To run the app:** [Bun](https://bun.sh) ≥ 1.3 for dev; Docker Desktop to run the container.
 
 **To reproduce the workflow that built it** (Claude Code skills used; needed only if you want to re-run the pipeline, not to use ARGUS):
 
