@@ -29,6 +29,14 @@ describe("fleet grouping", () => {
     const ny = g.find((grp) => grp.key === "needs_you")!;
     expect(ny.sessions.map((s) => s.session_id)).toEqual(["conf", "inf"]);
   });
+  test("null attention_inferred is confirmed — sorts above inferred (=== 1 is the only inferred)", () => {
+    const g = groupSessions([
+      mk("inf", "needs_you", 1),
+      { ...mk("nul", "needs_you"), attention_inferred: null },
+    ]);
+    const ny = g.find((grp) => grp.key === "needs_you")!;
+    expect(ny.sessions.map((s) => s.session_id)).toEqual(["nul", "inf"]);
+  });
 });
 
 describe("needs_you counting (§9.2 / K2)", () => {
@@ -38,5 +46,12 @@ describe("needs_you counting (§9.2 / K2)", () => {
       mk("d", "working"),
     ]);
     expect(c).toEqual({ confirmed: 2, inferred: 1 });
+  });
+  test("null attention_inferred counts as confirmed (only === 1 is inferred)", () => {
+    const c = countNeedsYou([
+      { ...mk("x", "needs_you"), attention_inferred: null },
+      mk("y", "needs_you", 1),
+    ]);
+    expect(c).toEqual({ confirmed: 1, inferred: 1 });
   });
 });
