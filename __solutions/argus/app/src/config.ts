@@ -61,6 +61,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     corsOrigin: str(env, "ARGUS_CORS_ORIGIN"),
     diskSoftLimitBytes: intOrNull(env, "ARGUS_DISK_SOFT_LIMIT"),
     backupDir: str(env, "ARGUS_BACKUP_DIR") ?? "/data/backup",
-    backupKeep: int(env, "ARGUS_BACKUP_KEEP", 7),
+    backupKeep: Math.max(1, int(env, "ARGUS_BACKUP_KEEP", 7)),
   };
 }

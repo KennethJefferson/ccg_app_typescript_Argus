@@ -42,6 +42,23 @@ describe("daily backup (§12.7)", () => {
     db.raw.close();
   });
 
+  test("keep=1 keeps exactly one (the floor config now guarantees as minimum)", () => {
+    const db = seededDb();
+    const dir = tmp();
+    for (const d of ["2026-06-08","2026-06-09","2026-06-10"]) {
+      writeFileSync(join(dir, `argus-${d}.db`), "old");
+    }
+    // config clamps ARGUS_BACKUP_KEEP to a floor of 1; runBackup with keep=1 must
+    // prune to keep-1 (=0) BEFORE writing, leaving exactly the new backup.
+    const r = runBackup(db, dir, 1, "2026-06-11");
+    expect(r.ok).toBe(true);
+    const files = readdirSync(dir).filter((f) => f.startsWith("argus-") && f.endsWith(".db")).sort();
+    expect(files.length).toBe(1);
+    expect(files).toEqual(["argus-2026-06-11.db"]);
+    expect(r.pruned.sort()).toEqual(["argus-2026-06-08.db","argus-2026-06-09.db","argus-2026-06-10.db"]);
+    db.raw.close();
+  });
+
   test("backup failure (unwritable dir) returns ok:false, never throws, never partial", () => {
     const db = seededDb();
     // §10.4: a backup that can't be written is skipped + surfaced, never partial.
