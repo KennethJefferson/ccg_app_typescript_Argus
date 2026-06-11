@@ -54,6 +54,8 @@ const app = buildApp(db, {
   // lets Plan-4 Docker point elsewhere. A missing dir degrades to 404 (the
   // resolver handles it), never crashes.
   staticDir: process.env.ARGUS_STATIC_DIR ?? resolve(import.meta.dir, "../web/dist"),
+  diskSoftLimitBytes: cfg.diskSoftLimitBytes,
+  backupDir: cfg.backupDir,
 });
 const { writer, derive, hub } = app.ctx;
 

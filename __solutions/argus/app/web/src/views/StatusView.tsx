@@ -39,6 +39,20 @@ export function StatusView() {
       <Panel title="storage">
         <Row k="db size" v={fmtBytes(st.db.size_bytes)} />
         <Row k="wal size" v={fmtBytes(st.db.wal_bytes)} />
+        {st.disk && <Row k="backup size" v={fmtBytes(st.disk.backup_bytes)} />}
+        {st.disk && st.disk.soft_limit_bytes != null && (
+          <Row k="disk soft limit" v={fmtBytes(st.disk.soft_limit_bytes)} />
+        )}
+        {st.disk && st.disk.projected_days != null && (
+          <Row k="days to soft limit" v={String(st.disk.projected_days)} warn={st.disk.projected_days <= 7} />
+        )}
+        {st.backup && (
+          <Row
+            k="last backup"
+            v={st.backup.last_backup_at == null ? "never" : `${st.backup.last_backup_at}${st.backup.last_backup_ok === false ? " (FAILED)" : ""}`}
+            warn={st.backup.last_backup_ok === false}
+          />
+        )}
         <Row k="events (7d)" v={String(st.events_per_day.reduce((a, c) => a + c.n, 0))} />
       </Panel>
 

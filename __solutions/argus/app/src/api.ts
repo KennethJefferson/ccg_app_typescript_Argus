@@ -31,6 +31,7 @@ import { openGaps } from "./gaps";
 import { computeCost, seedPricing, unpricedModels, type PricingRow } from "./cost";
 import { computeBlocks, currentBlock, type UsageEvent } from "./blocks";
 import { pruneOldEvents } from "./prune";
+import { dirSize, projectedDaysToLimit } from "./disk";
 import { maintainFromRows } from "./maintain";
 import { SeqTracker } from "./seq-gaps";
 import { CAPS } from "./caps";
@@ -56,6 +57,10 @@ export interface BuildOpts {
   /** Plan 3: absolute path to the built SPA (web/dist). Absent → no static
    *  serving (API-only mode; GET / → 404 JSON). server.ts passes it. */
   staticDir?: string | null;
+  /** §10.4 disk surfacing: soft limit (bytes) for projected-days; null = off. */
+  diskSoftLimitBytes?: number | null;
+  /** §10.4/§12.7: backup dir for backup-dir size in /api/status. */
+  backupDir?: string | null;
 }
 
 export interface AppCtx {
@@ -681,6 +686,13 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     const eventsPerDay = db.raw.query<{ day: string; n: number }, [string]>(
       "SELECT substr(ts,1,10) AS day, COUNT(*) AS n FROM events WHERE ts >= ? GROUP BY day ORDER BY day"
     ).all(weekAgo);
+    const dbBytes = pageCount * pageSize;
+    const backupBytes = opts.backupDir ? dirSize(opts.backupDir) : 0;
+    // Per-day growth estimate: dbBytes spread over the days we have events for.
+    // Crude but faithful (no historical size series); 0 events → no growth.
+    const daysWithEvents = Math.max(1, eventsPerDay.length);
+    const perDayBytes = Math.floor(dbBytes / daysWithEvents);
+    const softLimit = opts.diskSoftLimitBytes ?? null;
     return c.json({
       counters: {
         scrubbed_values: counter("scrubbed_values"),
@@ -696,6 +708,18 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
       unpriced_models: unpricedModels(db),
       gaps: openGaps(db),
       db: { size_bytes: pageCount * pageSize, wal_bytes: walBytes },
+      disk: {
+        db_bytes: dbBytes,
+        wal_bytes: walBytes,
+        backup_bytes: backupBytes,
+        soft_limit_bytes: softLimit,
+        projected_days: projectedDaysToLimit(dbBytes + backupBytes, softLimit, perDayBytes),
+      },
+      backup: {
+        last_backup_at: db.getMeta("last_backup_at"),
+        last_backup_ok: db.getMeta("last_backup_ok") === "1" ? true : (db.getMeta("last_backup_ok") === "0" ? false : null),
+        last_backup_error: db.getMeta("last_backup_error"),
+      },
       events_per_day: eventsPerDay,
       tailer: opts.tailerStats?.() ?? { watched: 0, lagMs: null, paused: false, overflow: 0 },
       writer: { depth: writer.depth(), bytes: writer.bytes(), lastFlushError: writer.lastFlushError, degraded: writer.degraded },

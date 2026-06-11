@@ -72,6 +72,18 @@ export interface StatusResponse {
   tailer: { watched: number; lagMs: number | null; paused: boolean; overflow: number };
   writer: { depth: number; bytes: number; lastFlushError: string | null };
   schema_rev?: string | null;
+  disk?: {
+    db_bytes: number;
+    wal_bytes: number | null;
+    backup_bytes: number;
+    soft_limit_bytes: number | null;
+    projected_days: number | null;
+  };
+  backup?: {
+    last_backup_at: string | null;
+    last_backup_ok: boolean | null;
+    last_backup_error: string | null;
+  };
 }
 
 export interface FiltersResponse { apps: string[]; sessions: string[]; kinds: string[]; }
