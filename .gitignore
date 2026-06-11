@@ -21,6 +21,10 @@ __files.pi/
 # machine-local settings
 .claude/settings.local.json
 
+# web UI build artifacts
+__solutions/argus/app/web/dist
+__solutions/argus/app/web/node_modules
+
 # OS noise
 Thumbs.db
 Desktop.ini

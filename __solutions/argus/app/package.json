@@ -7,7 +7,9 @@
     "start": "bun src/server.ts",
     "test": "bun test",
     "seed": "bun scripts/seed-demo.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "cd web && bun install && bun run build",
+    "dev:ui": "cd web && bun run dev"
   },
   "dependencies": {
     "chokidar": "^4",
