@@ -30,3 +30,13 @@ describe("SessionCard inferred tick (§9.2 / K2 visual)", () => {
     expect(screen.queryByText(/inferred/i)).toBeNull();
   });
 });
+
+describe("SessionCard source badge tint", () => {
+  test("badge background uses color-mix (regression: not invalid var()+alpha)", () => {
+    renderCard(mk("sid-1", "working")); // source:"cc" → badge text "cc"
+    const badge = screen.getByText("cc");
+    // Read the INLINE style attribute (jsdom can't compute color-mix). A
+    // regression to `var(--…)22` or a bare hex would drop "color-mix" here.
+    expect(badge.style.background).toContain("color-mix");
+  });
+});

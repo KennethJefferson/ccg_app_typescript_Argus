@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { SessionRow } from "../lib/types";
 import { store } from "../store";
 import { useStoreView } from "../lib/sse";
 import { groupSessions, countNeedsYou } from "../lib/fleet";
@@ -47,7 +48,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent: 
   );
 }
 
-function Group({ label, sessions }: { label: string; sessions: import("../lib/types").SessionRow[] }) {
+function Group({ label, sessions }: { label: string; sessions: SessionRow[] }) {
   const [open, setOpen] = useState(false);
   const shown = open ? sessions : sessions.slice(0, COLLAPSE_AT);
   const more = sessions.length - shown.length;
