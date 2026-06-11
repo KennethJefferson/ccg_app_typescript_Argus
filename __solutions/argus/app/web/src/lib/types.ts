@@ -32,12 +32,15 @@ export interface TaskRow {
 }
 
 export interface EventRow {
-  id: number; event_id: string; source: string; source_app: string | null;
+  id: number; event_id: string; source: string | null; source_app: string | null;
   session_id: string; agent_id: string | null; seq: number | null;
-  ts: string; kind: string; name: string | null; model: string | null;
+  ts: string | null; kind: string | null; name: string | null; model: string | null;
   tok_in: number | null; tok_out: number | null; tok_cache_r: number | null; tok_cache_w: number | null;
   cost_usd: number | null; cost_source: "computed" | "reported" | "unpriced" | null;
-  ingest_path: string; payload: unknown;
+  ingest_path: string | null; payload: unknown;
+  // Present on the REST /api/sessions/:id/events response; absent on SSE argus.event frames.
+  elected?: 0 | 1 | null;
+  received_at?: string | null;
 }
 
 export interface Snapshot {
