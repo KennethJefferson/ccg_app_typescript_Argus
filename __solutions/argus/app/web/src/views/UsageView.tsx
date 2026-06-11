@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getUsage, getBlocks } from "../lib/api";
 import type { UsageResponse, BlocksResponse } from "../lib/types";
-import { fmtCost, fmtTokens, fmtRelative } from "../lib/format";
+import { fmtCost, fmtTokens, fmtDuration } from "../lib/format";
 
 type Group = "day" | "model" | "app" | "session";
 const RANGES = [
@@ -66,7 +66,7 @@ export function UsageView() {
             <span>spend {fmtCost(blocks.current.spend)}</span>
             <span>burn {fmtCost(blocks.current.burn_per_h)}/h</span>
             <span>projected {fmtCost(blocks.current.projected)}</span>
-            <span className="text-[var(--brand-ember)]">resets {fmtRelative(blocks.current.resets_at).replace(" ago", "")}</span>
+            <span className="text-[var(--brand-ember)]">resets in {fmtDuration(Math.max(0, Date.parse(blocks.current.resets_at) - Date.now()))}</span>
           </div>
         </div>
       )}
