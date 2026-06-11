@@ -30,7 +30,9 @@ export function UsageView() {
   const from = useMemo(() => new Date(Date.now() - days * 86400_000).toISOString(), [days]);
 
   useEffect(() => {
-    getUsage({ from, group }).then(setUsage).catch(() => setUsage(null));
+    let live = true;
+    getUsage({ from, group }).then((u) => { if (live) setUsage(u); }).catch(() => { if (live) setUsage(null); });
+    return () => { live = false; };
   }, [from, group]);
   useEffect(() => {
     getBlocks().then(setBlocks).catch(() => setBlocks(null));

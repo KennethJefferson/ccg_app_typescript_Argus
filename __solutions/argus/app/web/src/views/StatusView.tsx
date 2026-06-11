@@ -14,13 +14,14 @@ const fmtBytes = (b: number | null): string => {
 
 export function StatusView() {
   const [st, setSt] = useState<StatusResponse | null>(null);
+  const [errored, setErrored] = useState(false);
   useEffect(() => {
-    const load = () => getStatus().then(setSt).catch(() => {});
+    const load = () => getStatus().then((s) => { setSt(s); setErrored(false); }).catch(() => setErrored(true));
     load();
     const t = setInterval(load, 5_000);
     return () => clearInterval(t);
   }, []);
-  if (!st) return <div className="p-6 font-mono text-sm text-[oklch(0.5_0.01_265)]">loading status…</div>;
+  if (!st) return <div className="p-6 font-mono text-sm text-[oklch(0.5_0.01_265)]">{errored ? "couldn't load status — retrying…" : "loading status…"}</div>;
 
   const tailer = st.tailer;
   return (
