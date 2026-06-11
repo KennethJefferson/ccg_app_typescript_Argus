@@ -14,6 +14,8 @@ export interface Config {
   piDir: string | null;
   corsOrigin: string | null;
   diskSoftLimitBytes: number | null;
+  backupDir: string;
+  backupKeep: number;
 }
 
 function str(env: Record<string, string | undefined>, key: string): string | null {
@@ -58,5 +60,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     piDir: str(env, "ARGUS_PI_DIR"),
     corsOrigin: str(env, "ARGUS_CORS_ORIGIN"),
     diskSoftLimitBytes: intOrNull(env, "ARGUS_DISK_SOFT_LIMIT"),
+    backupDir: str(env, "ARGUS_BACKUP_DIR") ?? "/data/backup",
+    backupKeep: int(env, "ARGUS_BACKUP_KEEP", 7),
   };
 }

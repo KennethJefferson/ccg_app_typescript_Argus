@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { loadConfig } from "./config";
 import { openDb } from "./db";
+import { runBackup } from "./backup";
 import { detectRestartGap } from "./gaps";
 import { seedPricing, type PricingRow } from "./cost";
 import { buildApp, enrichDeltas, stampCcCost } from "./api";
@@ -86,11 +87,32 @@ const sweepTimer = setInterval(() => {
 (aliveTimer as { unref?: () => void }).unref?.();
 (sweepTimer as { unref?: () => void }).unref?.();
 
+// §12.7 daily DB backup: VACUUM INTO a dated file with keep-N rotate-before-write.
+// §10.4: backup failure is skipped + logged + surfaced (meta), never partial.
+const doBackup = () => {
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const r = runBackup(db, cfg.backupDir, cfg.backupKeep, dateStr);
+  if (r.ok) console.log(`argus backup: wrote ${r.path}${r.pruned.length ? ` (pruned ${r.pruned.length})` : ""}`);
+  else console.error(`argus backup SKIPPED (surfaced, not partial): ${r.error}`);
+  db.setMeta("last_backup_at", new Date().toISOString());
+  db.setMeta("last_backup_ok", r.ok ? "1" : "0");
+  if (!r.ok && r.error) db.setMeta("last_backup_error", r.error);
+  else db.setMeta("last_backup_error", "");
+};
+const backupTimer = setInterval(doBackup, 24 * 3600_000);
+(backupTimer as { unref?: () => void }).unref?.();
+// Boot-time backup AFTER serving starts (deferred 1 min so a large VACUUM INTO
+// doesn't delay first-serve); the 24h interval is the steady state.
+const bootBackupTimer = setTimeout(doBackup, 60_000);
+(bootBackupTimer as { unref?: () => void }).unref?.();
+
 console.log(`argus v0.1.0 listening on http://127.0.0.1:${cfg.port} (db: ${cfg.dbPath})`);
 
 async function doStop(): Promise<void> {
   clearInterval(aliveTimer);
   clearInterval(sweepTimer);
+  clearInterval(backupTimer);
+  clearTimeout(bootBackupTimer);
   await tailer?.stop();    // drain the SOURCE before the sink: the tailer feeds the writer,
                            // so stopping it first prevents in-flight tail reads from racing flushNow
   await writer.flushNow(); // MUST precede close() or queued events drop silently
