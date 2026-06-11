@@ -30,6 +30,7 @@ export interface TailerStats { watched: number; lagMs: number | null; paused: bo
 type FileClass = "cc-main" | "cc-subagent" | "cc-registry" | "cc-task" | "cc-meta" | "pi-session";
 
 const HIGH_WATER = 10_000, LOW_WATER = 5_000; // §5.2 tailer tier
+const DRAIN_YIELD_EVERY = 50;                 // B15: yield to the event loop every N files so HTTP stays responsive during cold-start backfill
 
 export class Tailer {
   private watch: FSWatcher | null = null;
@@ -117,6 +118,7 @@ export class Tailer {
         recordGap(this.d.db, { source: "all", session_id: null, from_ts: this.pausedSince!, to_ts: new Date(this.d.now()).toISOString(), reason: "tailer_paused", kinds_possibly_lost: [] });
         this.paused = false; this.pausedSince = null;
       }
+      let sinceYield = 0;
       for (const path of [...this.dirty]) {
         if (this.d.writerDepth() > HIGH_WATER) {                              // pause: stop reading, files wait
           if (!this.paused) { this.paused = true; this.pausedSince = new Date(this.d.now()).toISOString(); }
@@ -124,6 +126,14 @@ export class Tailer {
         }
         this.dirty.delete(path);
         try { this.processFile(path); } catch { this.d.db.bumpCounter("tailer_file_errors"); }
+        // B15: cooperatively yield so Bun's HTTP fetch loop runs between chunks
+        // during a big cold-start backfill. setTimeout(0) is a macrotask — it lets
+        // pending I/O/HTTP callbacks run, then resumes the drain. The `draining`
+        // re-entrancy guard prevents an overlapping drain() during the await.
+        if (++sinceYield >= DRAIN_YIELD_EVERY) {
+          sinceYield = 0;
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
       }
       this.lastDrainDoneAt = this.d.now();
     } finally { this.draining = false; }
