@@ -133,6 +133,12 @@ CREATE TABLE IF NOT EXISTS tail_state (
   watched     INT
 );
 
+CREATE TABLE IF NOT EXISTS tail_rows (
+  file_path TEXT,
+  event_id  TEXT,
+  PRIMARY KEY (file_path, event_id)
+);
+
 CREATE TABLE IF NOT EXISTS gaps (
   id                 INTEGER PRIMARY KEY,
   source             TEXT,
