@@ -63,6 +63,7 @@ if (claudeDir !== null || piDir !== null) {
     db, pipeline: app.ctx.pipeline, liveness, now: () => Date.now(),
     stampCost: (env) => stampCcCost(db, env),
     writerDepth: () => app.ctx.writer.depth(),
+    writerDegraded: () => app.ctx.writer.degraded,
     cfg: {
       claudeDir, piDir,
       tailWindowDays: cfg.tailWindowDays, maxWatched: cfg.maxWatched, maxLineBytes: cfg.maxLineBytes,

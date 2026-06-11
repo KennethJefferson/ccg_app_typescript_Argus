@@ -23,7 +23,7 @@ export interface TailerCfg {
 export interface TailerDeps {
   db: ArgusDb; pipeline: ReturnType<typeof makePipeline>;
   liveness: Liveness; stampCost: (env: Record<string, unknown>) => void;
-  writerDepth: () => number; now: () => number; cfg: TailerCfg;
+  writerDepth: () => number; writerDegraded: () => boolean; now: () => number; cfg: TailerCfg;
 }
 export interface TailerStats { watched: number; lagMs: number | null; paused: boolean; overflow: number }
 
@@ -120,7 +120,7 @@ export class Tailer {
       }
       let sinceYield = 0;
       for (const path of [...this.dirty]) {
-        if (this.d.writerDepth() > HIGH_WATER) {                              // pause: stop reading, files wait
+        if (this.d.writerDegraded() || this.d.writerDepth() > HIGH_WATER) {   // §5.2 flood OR §10.4 degraded read-only
           if (!this.paused) { this.paused = true; this.pausedSince = new Date(this.d.now()).toISOString(); }
           return;
         }

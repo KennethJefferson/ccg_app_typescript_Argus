@@ -36,4 +36,15 @@ describe("writer degraded read-only mode (§10.4)", () => {
     expect(w.lastFlushError).not.toBeNull();
     db.raw.close();
   });
+
+  test("a bare SQLITE_IOERR (transient I/O, not disk-full) does NOT latch degraded", () => {
+    const db = openDb(":memory:");
+    const w = new Writer(db, { flushMs: 5 });
+    (db.raw as any).transaction = () => () => { const e: any = new Error("disk I/O error"); e.code = "SQLITE_IOERR"; throw e; };
+    w.enqueue(ccEnv("s3"));
+    try { (w as any).flush(); } catch { /* expected */ }
+    expect(w.degraded).toBe(false);     // transient IOERR must not wedge ingest
+    expect(w.lastFlushError).not.toBeNull();
+    db.raw.close();
+  });
 });

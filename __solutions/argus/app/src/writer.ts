@@ -20,7 +20,7 @@ interface Queued { env: Envelope; bytes: number }
 export class Writer {
   /** Last transaction-level flush failure (telemetry; null = healthy). Set on BOTH failure
    *  paths: the flush() requeue+rethrow and the timer-path catch.
-   *  TODO(§10.4): surface via /api/status; switch ingest to 507 on persistent failure. */
+   *  TODO(§10.4): decide lastFlushError clear-on-success semantics (currently latches until restart — anti-flap). */
   lastFlushError: { ts: string; message: string } | null = null;
 
   /** §10.4 degraded read-only mode: latched true once a flush fails with a disk-full
@@ -132,10 +132,14 @@ export class Writer {
   }
 
   private isDiskFull(err: unknown): boolean {
-    const code = (err as { code?: string })?.code;
-    if (code === "SQLITE_FULL" || code === "SQLITE_IOERR") return true;
+    const code = (err as { code?: string })?.code ?? "";
+    // SQLITE_FULL is the precise disk-full code; SQLITE_IOERR_WRITE/_FSYNC are the
+    // write-path subcodes a full FS (ENOSPC) surfaces as. A BARE SQLITE_IOERR is
+    // NOT disk-full (it's the catch-all I/O bucket — locking, transient mount blips
+    // on Docker binds) and must not latch a restart-required state.
+    if (code === "SQLITE_FULL" || code.startsWith("SQLITE_IOERR_W")) return true;
     const msg = err instanceof Error ? err.message : String(err);
-    return /disk (is )?full|SQLITE_FULL|SQLITE_IOERR/i.test(msg);
+    return /disk (is )?full|out of (disk )?space|SQLITE_FULL|ENOSPC/i.test(msg);
   }
 
   private recordFlushError(err: unknown): void {

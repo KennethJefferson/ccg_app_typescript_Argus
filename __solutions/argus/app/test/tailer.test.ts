@@ -43,7 +43,7 @@ test("cold start ingests fixtures from all roots; re-run is a no-op (B9 determin
   const lv = new Liveness();
   const tailer = new Tailer({
     db, pipeline, liveness: lv, stampCost: () => {}, now: () => Date.now(),
-    writerDepth: () => writer.depth(),
+    writerDepth: () => writer.depth(), writerDegraded: () => false,
     cfg: { claudeDir: claude, piDir: pi, tailWindowDays: 30, maxWatched: 100, maxLineBytes: 8 * 1024 * 1024, sweepMs: 100, pollMs: 80 },
   });
   await tailer.start();
@@ -60,7 +60,7 @@ test("cold start ingests fixtures from all roots; re-run is a no-op (B9 determin
   expect(srow.transcript_path).toContain(`${sid}.jsonl`);            // §4.2a: cc-main path pinned (upsert, not no-op)
   await tailer.stop();
   // fresh tailer over the SAME db + files → zero new rows (deterministic ids + INSERT OR IGNORE)
-  const tailer2 = new Tailer({ db, pipeline, liveness: lv, stampCost: () => {}, now: () => Date.now(), writerDepth: () => writer.depth(),
+  const tailer2 = new Tailer({ db, pipeline, liveness: lv, stampCost: () => {}, now: () => Date.now(), writerDepth: () => writer.depth(), writerDegraded: () => false,
     cfg: { claudeDir: claude, piDir: pi, tailWindowDays: 30, maxWatched: 100, maxLineBytes: 8 * 1024 * 1024, sweepMs: 100, pollMs: 80 } });
   await tailer2.start(); await tailer2.drainOnce(); await writer.flushNow();
   expect((db.raw.query("SELECT COUNT(*) c FROM events").get() as any).c).toBe(count1);
@@ -72,7 +72,7 @@ test("appended lines picked up from stored offset; malformed trailing line skipp
   const t = tmpDir(); const db = tmpDb();
   const { claude, pi, sid, proj } = fakeHome(t);
   const { writer, pipeline } = makeStack(db);
-  const tailer = new Tailer({ db, pipeline, liveness: new Liveness(), stampCost: () => {}, now: () => Date.now(), writerDepth: () => writer.depth(),
+  const tailer = new Tailer({ db, pipeline, liveness: new Liveness(), stampCost: () => {}, now: () => Date.now(), writerDepth: () => writer.depth(), writerDegraded: () => false,
     cfg: { claudeDir: claude, piDir: pi, tailWindowDays: 30, maxWatched: 100, maxLineBytes: 8 * 1024 * 1024, sweepMs: 100, pollMs: 80 } });
   await tailer.start(); await tailer.drainOnce(); await writer.flushNow();
   const before = (db.raw.query("SELECT COUNT(*) c FROM events").get() as any).c;
@@ -88,7 +88,7 @@ test("backpressure: writerDepth above high-water pauses reading, gap row on resu
   const { claude, pi } = fakeHome(t);
   const { writer, pipeline } = makeStack(db);
   let depth = 50_000; // simulate a flooded writer
-  const tailer = new Tailer({ db, pipeline, liveness: new Liveness(), stampCost: () => {}, now: () => Date.now(), writerDepth: () => depth,
+  const tailer = new Tailer({ db, pipeline, liveness: new Liveness(), stampCost: () => {}, now: () => Date.now(), writerDepth: () => depth, writerDegraded: () => false,
     cfg: { claudeDir: claude, piDir: pi, tailWindowDays: 30, maxWatched: 100, maxLineBytes: 8 * 1024 * 1024, sweepMs: 100, pollMs: 80 } });
   await tailer.start(); await tailer.drainOnce();
   expect(tailer.stats().paused).toBe(true);
@@ -110,7 +110,7 @@ test("admission: outside-window files unwatched; maxWatched admits newest-first 
   const { utimesSync } = await import("node:fs");
   utimesSync(old, past, past);                       // 90 days old, window is 30
   const { writer, pipeline } = makeStack(db);
-  const tailer = new Tailer({ db, pipeline, liveness: new Liveness(), stampCost: () => {}, now: () => Date.now(), writerDepth: () => writer.depth(),
+  const tailer = new Tailer({ db, pipeline, liveness: new Liveness(), stampCost: () => {}, now: () => Date.now(), writerDepth: () => writer.depth(), writerDegraded: () => false,
     cfg: { claudeDir: claude, piDir: pi, tailWindowDays: 30, maxWatched: 2, maxLineBytes: 8 * 1024 * 1024, sweepMs: 100, pollMs: 80 } });
   await tailer.start(); await tailer.drainOnce(); await writer.flushNow();
   expect((db.raw.query("SELECT COUNT(*) c FROM events WHERE session_id='00000000-0000-4000-8000-000000000000'").get() as any).c).toBe(0);
