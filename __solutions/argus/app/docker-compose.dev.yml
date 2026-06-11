@@ -1,0 +1,18 @@
+# Dev override: bind-mount source for server hot-reload. Use with:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# Runs the Bun server with --watch (edits to ./src reload). The Vite dev server
+# (5173) runs on the HOST (bun run dev:ui in web/), proxying /api → 27487 — see
+# web/README.md. This override hot-reloads the SERVER only; UI HMR is host Vite.
+services:
+  argus:
+    build:
+      target: runtime
+    command: ["bun", "--watch", "src/server.ts"]
+    environment:
+      ARGUS_DEMO: "1"
+    volumes:
+      - ./src:/app/src
+      - ./fixtures:/app/fixtures
+      - argus-data:/data
+      - "${ARGUS_CLAUDE_DIR}:/host/claude:ro"
+      - "${ARGUS_PI_DIR}:/host/pi:ro"
