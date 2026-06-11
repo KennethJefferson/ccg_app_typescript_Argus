@@ -86,7 +86,7 @@ export function LiveTailView() {
         <span className="mx-1 opacity-30">|</span>
         <Chip label="all kinds" active={!kind} onClick={() => setKind(null)} />
         {kinds.slice(0, 8).map((k) => <Chip key={k} label={k} active={kind === k} onClick={() => setKind(k)} />)}
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="filter…"
+        <input id="live-filter" value={text} onChange={(e) => setText(e.target.value)} placeholder="filter…"
           className="ml-auto rounded bg-[var(--color-bg)] px-2 py-0.5 text-[11px] outline-none ring-[var(--brand-violet)] focus:ring-1" />
         <Chip label={stick ? "● live" : "○ paused"} active={stick} onClick={() => setStick((s) => !s)} />
       </div>
