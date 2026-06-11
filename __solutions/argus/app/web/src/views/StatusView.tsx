@@ -44,7 +44,7 @@ export function StatusView() {
           <Row k="disk soft limit" v={fmtBytes(st.disk.soft_limit_bytes)} />
         )}
         {st.disk && st.disk.projected_days != null && (
-          <Row k="days to soft limit" v={String(st.disk.projected_days)} warn={st.disk.projected_days <= 7} />
+          <Row k="days to soft limit" v={`~${st.disk.projected_days}d (approx)`} warn={st.disk.projected_days <= 7} />
         )}
         {st.backup && (
           <Row

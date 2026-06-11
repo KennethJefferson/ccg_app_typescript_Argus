@@ -688,11 +688,18 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     ).all(weekAgo);
     const dbBytes = pageCount * pageSize;
     const backupBytes = opts.backupDir ? dirSize(opts.backupDir) : 0;
-    // Per-day growth estimate: dbBytes spread over the days we have events for.
-    // Crude but faithful (no historical size series); 0 events → no growth.
-    const daysWithEvents = Math.max(1, eventsPerDay.length);
-    const perDayBytes = Math.floor(dbBytes / daysWithEvents);
     const softLimit = opts.diskSoftLimitBytes ?? null;
+    // projected_days is a ROUGH, deliberately-PESSIMISTIC floor: with no historical
+    // size series we approximate daily growth as total-DB-bytes spread over the days
+    // that had events this week — which OVERESTIMATES growth for any DB older than a
+    // week (it treats the whole DB as one week's accrual), so the projection warns
+    // EARLY, never late. With zero recent events we have no growth signal at all →
+    // project null (unknown) rather than reporting the whole DB as "one day".
+    const daysWithEvents = eventsPerDay.length;
+    const perDayBytes = daysWithEvents > 0 ? Math.floor(dbBytes / daysWithEvents) : 0;
+    const projectedDays = daysWithEvents > 0
+      ? projectedDaysToLimit(dbBytes + backupBytes, softLimit, perDayBytes)
+      : null;
     return c.json({
       counters: {
         scrubbed_values: counter("scrubbed_values"),
@@ -713,7 +720,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
         wal_bytes: walBytes,
         backup_bytes: backupBytes,
         soft_limit_bytes: softLimit,
-        projected_days: projectedDaysToLimit(dbBytes + backupBytes, softLimit, perDayBytes),
+        projected_days: projectedDays,
       },
       backup: {
         last_backup_at: db.getMeta("last_backup_at"),
