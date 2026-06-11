@@ -1,6 +1,7 @@
-import { describe, test, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, act } from "@testing-library/react";
+import { MemoryRouter, Routes, Route } from "react-router";
+import type { Snapshot } from "../lib/types";
 import { IconRail } from "../components/IconRail";
 
 describe("IconRail", () => {
@@ -13,5 +14,87 @@ describe("IconRail", () => {
   test("the wordmark ARGUS is present", () => {
     render(<MemoryRouter><IconRail /></MemoryRouter>);
     expect(screen.getByText("ARGUS")).toBeInTheDocument();
+  });
+});
+
+// ── AppShell as a persistent layout route ─────────────────────────────────
+// Mock the api so the singleton store's connect() resolves a snapshot instead
+// of hitting the network, and count EventSource constructions to prove the
+// live connection is established ONCE for the whole app — not per navigation.
+vi.mock("../lib/api", () => ({
+  apiBase: "",
+  getSnapshot: vi.fn(async (): Promise<Snapshot> => ({
+    sessions: [], counts: {}, today: { cost_usd: 0, tok_total: 0, events: 0 }, max_rowid: 0, gaps: [],
+  })),
+}));
+
+// Imported AFTER the mock so AppShell → store → sse → api uses the mock.
+const { AppShell } = await import("../components/AppShell");
+const { FleetView } = await import("../views/FleetView");
+const { UsageView } = await import("../views/UsageView");
+
+const flush = () => act(async () => { await new Promise<void>((r) => setTimeout(r, 0)); });
+
+class FakeES {
+  static constructed = 0;
+  listeners = new Map<string, (e: any) => void>();
+  constructor(public url: string) { FakeES.constructed++; }
+  addEventListener(name: string, fn: (e: any) => void) { this.listeners.set(name, fn); }
+  close() {}
+}
+
+describe("AppShell layout route", () => {
+  const realES = (globalThis as any).EventSource;
+  beforeEach(() => {
+    (globalThis as any).EventSource = FakeES as unknown as typeof EventSource;
+    FakeES.constructed = 0;
+  });
+  afterEach(() => {
+    vi.clearAllMocks();
+    (globalThis as any).EventSource = realES;
+  });
+
+  test("Outlet renders the matched child INSIDE the shell (rail + child together)", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<FleetView />} />
+            <Route path="/usage" element={<UsageView />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await flush();
+    // shell chrome (IconRail wordmark) AND the routed child both present →
+    // AppShell wraps the child via <Outlet/>.
+    expect(screen.getByText("ARGUS")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Fleet/i })).toBeInTheDocument();
+    expect(screen.getByText("Fleet")).toBeInTheDocument(); // FleetView stub body in <main>
+  });
+
+  test("navigating between routes keeps ONE persistent SSE connection (shell mounts once)", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<FleetView />} />
+            <Route path="/usage" element={<UsageView />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await flush(); // connect() awaits getSnapshot() before constructing EventSource
+
+    expect(FakeES.constructed).toBe(1);            // one connection at mount
+    expect(screen.getByText("Fleet")).toBeInTheDocument();
+
+    // client-side navigate to /usage via the rail link (same router, shell stays mounted)
+    fireEvent.click(screen.getByRole("link", { name: /Usage/i }));
+    await flush();
+
+    expect(screen.getByText("Usage")).toBeInTheDocument(); // Outlet swapped to UsageView
+    expect(screen.queryByText("Fleet")).not.toBeInTheDocument(); // old child unmounted
+    expect(FakeES.constructed).toBe(1);            // STILL one — no reconnect on nav
   });
 });

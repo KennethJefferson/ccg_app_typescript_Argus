@@ -17,13 +17,15 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<AppShell><FleetView /></AppShell>} />
-        <Route path="/live" element={<AppShell><LiveTailView /></AppShell>} />
-        <Route path="/usage" element={<AppShell><UsageView /></AppShell>} />
-        <Route path="/status" element={<AppShell><StatusView /></AppShell>} />
-        <Route path="/session/:id" element={<AppShell><SessionDetailView /></AppShell>} />
-        <Route path="/settings" element={<AppShell><Placeholder name="Settings (v1: pricing table + env readout — see Usage/Status)" /></AppShell>} />
-        <Route path="*" element={<AppShell><Placeholder name="Not found" /></AppShell>} />
+        <Route element={<AppShell />}>
+          <Route path="/" element={<FleetView />} />
+          <Route path="/live" element={<LiveTailView />} />
+          <Route path="/usage" element={<UsageView />} />
+          <Route path="/status" element={<StatusView />} />
+          <Route path="/session/:id" element={<SessionDetailView />} />
+          <Route path="/settings" element={<Placeholder name="Settings (v1: pricing table + env readout — see Usage/Status)" />} />
+          <Route path="*" element={<Placeholder name="Not found" />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   </StrictMode>,
