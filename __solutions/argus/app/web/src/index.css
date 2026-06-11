@@ -106,3 +106,6 @@ body {
   -webkit-background-clip: text; background-clip: text;
   color: transparent;
 }
+
+/* Scanline texture — empty states only (§9.3). */
+.scanline { background: repeating-linear-gradient(0deg, transparent, transparent 2px, oklch(0.3 0.01 265 / 0.15) 3px); -webkit-background-clip: text; background-clip: text; }
