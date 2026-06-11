@@ -1,0 +1,11 @@
+{
+  "id": "1",
+  "subject": "Write Plan 2 (capture plane) with writing-plans skill",
+  "description": "Produce __solutions/argus/plans/2026-06-XX-argus-capture.md covering DESIGN.md §3 (CC hooks, PI extension, tailer, liveness, G3 containment), §4.2a identity fixtures, §4.4 exhaustiveness test, installers (§12.13), honoring Appendix B items 1, 2, 9, 11. Verbatim failing tests + near-complete skeletons per the subagent-build-method memory.",
+  "activeForm": "Writing Plan 2 (capture plane)",
+  "status": "completed",
+  "blocks": [
+    "2"
+  ],
+  "blockedBy": []
+}

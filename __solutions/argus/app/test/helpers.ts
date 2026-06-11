@@ -1,4 +1,4 @@
-import { mkdtempSync } from "fs";
+import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll } from "bun:test";
@@ -11,6 +11,12 @@ export function tmpDb(): ArgusDb {
   const db = openDb(join(mkdtempSync(join(tmpdir(), "argus-")), "t.db"));
   opened.push(db);
   return db;
+}
+
+/** Fresh scratch dir; caller cleans via the returned dispose. */
+export function tmpDir(prefix = "argus-test-"): { path: string; dispose(): void } {
+  const path = mkdtempSync(join(tmpdir(), prefix));
+  return { path, dispose: () => rmSync(path, { recursive: true, force: true }) };
 }
 
 export function mkEnv(over: Partial<Record<string, unknown>> = {}) {

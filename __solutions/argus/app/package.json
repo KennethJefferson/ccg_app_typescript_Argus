@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "chokidar": "^4",
     "hono": "^4",
     "zod": "^3"
   },
