@@ -26,11 +26,12 @@ services:
       - argus-data:/data
       - "${ARGUS_CLAUDE_DIR}:/host/claude:ro"
       - "${ARGUS_PI_DIR}:/host/pi:ro"
+    # start_period 120s: a large first-boot ~/.claude scan keeps HTTP responsive (B15 drain-yield) but can exceed the 5s probe during backfill; grace it.
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:27487/healthz"]
       interval: 30s
       timeout: 5s
-      start_period: 10s
+      start_period: 120s
       retries: 3
 
 volumes:
