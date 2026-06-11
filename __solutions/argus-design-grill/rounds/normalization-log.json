@@ -1,0 +1,124 @@
+[
+  {
+    "file": "B1-scout",
+    "confidence_floored": 0,
+    "file_confidence": "(absent → low)",
+    "claims": 12,
+    "refutations": 5,
+    "open_unknowns": 5
+  },
+  {
+    "file": "B1-skeptic",
+    "confidence_floored": 0,
+    "file_confidence": "(absent → low)",
+    "claims": 13,
+    "refutations": 12,
+    "open_unknowns": 5
+  },
+  {
+    "file": "B10-skeptic",
+    "confidence_floored": 7,
+    "file_confidence": {
+      "question_premise_confirmed": 0.95,
+      "recommended_answer_insufficient_as_stated": 0.9,
+      "notes": "The fields CC48's table reads (per-line sessionId/cwd, gitBranch, ai-title bodies, PI header id) plausibly DO exist in the real artifacts — the refutation is not that they are fictional but that the design document neither establishes them nor pins the semantics that actually bite (subagent files, resume/fork, registry join, PI push population, leaf collisions, mismatch winner). Field existence is an evidence task; until the dumps are in, closure on the recommended answer would be closure on assertion. R4's casing claim assumes SQLite default BINARY collation for TEXT, which the DDL sketch does nothing to override."
+    },
+    "claims": 7,
+    "refutations": 7,
+    "open_unknowns": 6
+  },
+  {
+    "file": "B11-skeptic",
+    "confidence_floored": 8,
+    "file_confidence": {
+      "recommended_answer_insufficient_as_stated": 0.9,
+      "unbounded_work_paths_present_in_text": 0.85,
+      "growth_exception_underdesigned": 0.9,
+      "notes": "Where domain knowledge enters and is flagged rather than asserted as text: VACUUM INTO's ~DB-size free-space requirement and the cost profile of a full-DB copy are SQLite properties, not document sentences — they are used to show the failure mode is UNWRITTEN, not to claim designed behavior; chokidar usePolling's O(watched)-per-interval stat cost is library behavior consistent with the doc's own polling rationale; a long SSE full-replay read transaction interacting with WAL checkpointing is a real SQLite hazard left out of the claims and noted only here. Arithmetic figures (~80KB/event, ~800MB queue residency, ~160MB/s, ~8x volume multiplier) are upper-bound multiplications of stated caps, not measurements. Several unbounded paths are unlikely to bite soon at single-dev scale (one user, 16 clients) — the refutation targets the CLAIM 'bounded-by-design', which is a property of the text, and the text does not state its bounds in the units that exhaust. The architect's B11 answer independently concedes the missing disk-exhaustion mode, the backup multiplier, and the sweep set; this answer additionally refutes the work-side verdict itself (queue bytes, SSE replay, tailer lifecycle, reader-side line size), which neither the branch evidence nor CC48's recommendation accounts for."
+    },
+    "claims": 8,
+    "refutations": 6,
+    "open_unknowns": 7
+  },
+  {
+    "file": "B12-skeptic",
+    "confidence_floored": 0,
+    "file_confidence": "(absent → low)",
+    "claims": 7,
+    "refutations": 8,
+    "open_unknowns": 0
+  },
+  {
+    "file": "B13-skeptic",
+    "confidence_floored": 5,
+    "file_confidence": {
+      "question_premise_confirmed": 0.95,
+      "recommended_answer_insufficient_as_stated": 0.9,
+      "notes": "The premise verifies cleanly: there is no §8.1, no principal taxonomy, no owner field, and a single optional global token off by default — decision ownership is genuinely unstated. The token-as-perimeter (not identity) posture is arguably FINE for a single-user loopback box; the refutation is NOT that ARGUS must add accounts. It is that CC48's answer (a) cites a nonexistent section, (b) overclaims an ENFORCED human/agent/UI/emitter matrix the box cannot deliver (one shared bit, no per-principal identity, token readable by any user-context agent), and (c) is internally broken because enabling the gate kills the very emitter ingest it claims to bless. An honest 'perimeter, not per-actor authorization' restatement plus a reconciled auth rule would largely resolve it; the 'authority matrix' framing as written is theater. R3/R4 assume the standard threat model that agents run with the user's filesystem rights and that 'ALL non-healthz endpoints' includes /api/ingest/* — both follow directly from the cited lines."
+    },
+    "claims": 5,
+    "refutations": 8,
+    "open_unknowns": 6
+  },
+  {
+    "file": "B2-architect",
+    "confidence_floored": 19,
+    "file_confidence": "(absent → low)",
+    "claims": 19,
+    "refutations": 2,
+    "open_unknowns": 5
+  },
+  {
+    "file": "B3-scout",
+    "confidence_floored": 0,
+    "file_confidence": "(absent → low)",
+    "claims": 10,
+    "refutations": 3,
+    "open_unknowns": 8
+  },
+  {
+    "file": "B3-skeptic",
+    "confidence_floored": 0,
+    "file_confidence": "(absent → low)",
+    "claims": 6,
+    "refutations": 12,
+    "open_unknowns": 0
+  },
+  {
+    "file": "B7-skeptic",
+    "confidence_floored": 7,
+    "file_confidence": {
+      "contract_incomplete": 0.93,
+      "recommended_answer_insufficient_as_stated": 0.85,
+      "notes": "Incompleteness is direct from the text (C1-C7). The R3 dead-code argument assumes a single-client model per the design's own native-EventSource commitment (DESIGN.md:213); a custom client harness could dodge it, but no such harness is specified anywhere in the document."
+    },
+    "claims": 7,
+    "refutations": 8,
+    "open_unknowns": 4
+  },
+  {
+    "file": "B8-skeptic",
+    "confidence_floored": 8,
+    "file_confidence": {
+      "nothing_enforced_today": 0.95,
+      "unit_not_verifiable_from_text": 0.9,
+      "recommended_answer_insufficient_as_stated": 0.85,
+      "notes": "The seconds reading is very plausibly TRUE — it is the only reading that keeps §3.1 alive, and CC's real-world hooks schema uses seconds — but that is external knowledge the artifact never imports; R2 targets verifiability-from-text, not the likely fact. R5 argues absence-of-protocol, not impossibility: a pinned N/warm-up/tolerance harness could make a defensible bounded assertion (a ceiling smoke more honestly than a true p95). C7/R4's ~3x arithmetic composes line 59's own figures (start floor + 1500ms abort) and assumes 'wall time' includes node start, which 294 leaves undefined — itself part of O3."
+    },
+    "claims": 8,
+    "refutations": 9,
+    "open_unknowns": 6
+  },
+  {
+    "file": "B9-skeptic",
+    "confidence_floored": 9,
+    "file_confidence": {
+      "premise_confirmed_overclaims_exist": 0.95,
+      "cc48_wording_only_framing_refuted": 0.85,
+      "notes": "All textual contradictions (C1, C5, C6, C7, C8 single-path usage, R1 null-edit, R1 fabricated-test) are direct from the artifact. The G3 crash-class severity (R3-ii, O1, O2) depends on PI host behavior the document never characterizes — which is itself the point: 'can never harm' is asserted over an uncharacterized dependency, so the guarantee is unproven in the artifact regardless of how PI actually behaves."
+    },
+    "claims": 9,
+    "refutations": 6,
+    "open_unknowns": 4
+  }
+]

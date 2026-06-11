@@ -1,0 +1,144 @@
+{
+  "persona": "architect",
+  "question_id": "B10",
+  "answer": "No — and I won't pretend otherwise: this is a confirmed spec hole, the cleanest one so far. Identity is fully written down for exactly one of three capture paths. §3.1 is complete — hook stdin carries session_id, transcript_path, cwd (60), and the shim's hoist rule, source_app = leaf dir name of cwd, is stated in the same line. §3.3 then specifies everything about HOW the tailer reads — roots, polling, byte offsets, torn-tail policy, parser unions (71–74) — and nothing about WHO the resulting rows belong to, even though line 75 obligates the tailer to emit 'the SAME canonical envelopes as push paths' and to dedup 'via §5.3 identity rules': a contract invoked with the derivation of its key fields never written. What I will defend is the intent, because it dictates the fix. The design already has exactly one identity rule and it is content-based: the envelope normatively defines source_app as 'project name (leaf dir of cwd)' (90) over a content-carried 'absolute project path' (101), and the hook path demonstrates that rule operationally (60). Decoding project-slug directory names was never the mechanism — the premise's slug-lossiness is the reason the content rule exists, not a flaw in it; the doc's failure is that §3.3 never says so. And the omission is an oversight, not a chosen abstraction level: §4.3's tail mapping already documents one identity derivation — subagent attribution 'agent_id from meta.json' (113) — proving the doc meant to own per-source identity rules at exactly that layer and simply never wrote the session-level rows. On severity I'll go further than the question: this is not display plumbing. Every §5.3 dedup key embeds session_id — push uniqueness (159), the tail event_id hash (160), the overlap-enrichment keys (161) — and K3's money-figure-integrity guarantee (313) is conditional on push and tail deriving the SAME session_id. PI usage arrives on both paths (message_end.usage via the extension (65); usage-bearing assistant rows via tail (113, 114)), so a divergent derivation doesn't make a cosmetic duplicate — it silently defeats enrichment and double-counts tokens, a G4 violation (15). So: CC48's identity table is accepted as the fix, in §4, with four amendments. First, scope: tail-only is under-scoped. The table needs all five identity sources — CC hooks (already documented, 60), PI extension (undocumented: §3.2 stamps a per-session seq (67), implying it knows the session, but never says how envelope identity is derived from ctx), CC tail, PI tail, and the sidecar joins. The sidecar row the question itself missed: CC liveness is pid-keyed ('sessions/<pid>.json', 'pid, status, updatedAt' — 71, 78), the status machine consumes registry liveness per-session (168), sessions carries a pid column (133) — and no line anywhere maps pid to session_id. Without that row, →idle/→done for CC rests on an unspecified join. Second, write the principle, not just the cases: verbatim path segments ARE identity (transcript filename stem; tasks/<sessionId> directories, 71) — the same determinism the tail event_id already binds to file identity (160) — while TRANSFORMED segments (project slugs) are never decoded, because the doc defines no slug format and therefore no decode contract can exist. Third, the mismatch counter: cross-checking filename stem against the line's sessionId is right, and filename wins, but route mismatches to a NEW counter, not parser_malformed_lines — that counter has defined torn-tail semantics (73, 280), and the design's own drift pattern is one counter per anomaly class surfaced in Status (281, 232). Fourth, provenance honesty: gitBranch, per-line cwd, the PI header's fields, setSessionName — none of these field names appear in this doc; the parsers are 'typed after claude-code-log's Pydantic canon' (74), so the identity table must name its source fields explicitly and ride the existing data_version armor. That also gives sessions.title and git_branch (137) their first documented writers — latest-non-null-wins composes cleanly with the COALESCE upsert policy (151), and ai-title is at least anchored as a CC line type (74); the PI title source is pure proposal and should be labeled as such. session8: accept first-8-of-session_id, defined at its only occurrence (224), display-only, never a join key. Net: one new §4 subsection, one counter, zero mechanism changes — and identity goes from one documented path out of five to a closed table.",
+  "claims": [
+    {
+      "claim": "The premise is confirmed: identity derivation is documented for exactly one of three capture paths. §3.1 fully specifies CC hook identity (stdin field inventory plus the hoist rule), while §3.3 specifies watch roots, polling, offsets, and parser unions but never states how a parsed line becomes an envelope's session_id/source_app/cwd — despite line 75 explicitly obligating tail envelopes to match push envelopes and to dedup via §5.3 identity rules.",
+      "evidence": [
+        { "path_line": "DESIGN.md:60", "snippet": "Identity: hook stdin carries `session_id`, `transcript_path`, `cwd`, `hook_event_name`" },
+        { "path_line": "DESIGN.md:60", "snippet": "hoists only `source_app` (= leaf dir name of `cwd`) and `ts`" },
+        { "path_line": "DESIGN.md:75", "snippet": "The tailer emits the SAME canonical envelopes as push paths, marked `ingest_path: \"tail\"`" },
+        { "path_line": "DESIGN.md:75", "snippet": "Dedup against push copies via §5.3 identity rules." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design already contains a single, content-based identity rule stated normatively at the envelope layer — source_app is defined as the leaf dir of cwd, and cwd is a first-class content field — and the hook path demonstrates the rule operationally. CC48's 'never decoded from the path slug' codifies the doc's existing stance rather than introducing a new mechanism.",
+      "evidence": [
+        { "path_line": "DESIGN.md:90", "snippet": "\"source_app\": \"project name (leaf dir of cwd) — display grouping key\"" },
+        { "path_line": "DESIGN.md:101", "snippet": "\"cwd\": \"absolute project path\"" },
+        { "path_line": "DESIGN.md:60", "snippet": "hoists only `source_app` (= leaf dir name of `cwd`) and `ts`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The omission is an oversight, not a deliberate abstraction choice: §4.3's tail mapping already documents one identity derivation at exactly this layer — subagent attribution from sidecar meta files — so the doc demonstrably intended per-source identity rules here and simply never wrote the session_id/source_app rows.",
+      "evidence": [
+        { "path_line": "DESIGN.md:113", "snippet": "sidechain/subagent files→same kinds with agent_id from meta.json" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tail identity derivation is load-bearing for the money-integrity guarantee, not display plumbing: every §5.3 dedup identity embeds session_id — push uniqueness, the deterministic tail event_id hash, and both overlap-enrichment keys — and K3's stated guarantee of money-figure integrity is therefore conditional on push and tail independently deriving the SAME session_id for the same logical session.",
+      "evidence": [
+        { "path_line": "DESIGN.md:159", "snippet": "Push events: `UNIQUE(source, session_id, seq)` → `INSERT OR IGNORE`" },
+        { "path_line": "DESIGN.md:160", "snippet": "event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)" },
+        { "path_line": "DESIGN.md:161", "snippet": "assistant messages by (session_id, message uuid/responseId), tool ends by (session_id, call_id)" },
+        { "path_line": "DESIGN.md:313", "snippet": "K3: Cross-path dedup (§5.3) guarantees money-figure integrity" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "For PI specifically, identity disagreement between extension and tailer is a token double-count, not merely a duplicate row: the extension reports usage per message_end and PI tail assistant rows also carry usage destined for enrichment, so if the two paths derive different session_ids the (session_id, responseId) join never fires, both usage-bearing rows survive as distinct sessions, and the never-double-count guarantee — which presumes the shared key matches — is silently violated, against G4.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "Per-turn metrics from `message_end.usage`" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message" },
+        { "path_line": "DESIGN.md:161", "snippet": "money/usage figures never double-count" },
+        { "path_line": "DESIGN.md:15", "snippet": "G4: Numbers users can trust" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "sessions.title and sessions.git_branch have no documented population source on any path, yet both are consumed by the UI: the DDL declares the columns, the Session Detail header renders branch, and no identity-bearing inventory in the doc — hook stdin's field list included — names a branch or title field. The envelope of §4.1 likewise defines no title or branch field, so even a correct emitter has no documented slot to carry them.",
+      "evidence": [
+        { "path_line": "DESIGN.md:137", "snippet": "title TEXT, git_branch TEXT," },
+        { "path_line": "DESIGN.md:226", "snippet": "header (status, app, cwd, branch, model history" },
+        { "path_line": "DESIGN.md:60", "snippet": "Identity: hook stdin carries `session_id`, `transcript_path`, `cwd`, `hook_event_name`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC48's 'title = latest ai-title line' is the only title source the doc itself gestures at — ai-title appears in the CC transcript parser union and nothing else title-shaped is routed anywhere in §4.3 — and 'latest non-null wins' composes with the existing COALESCE upsert policy without new machinery. The PI side ('setSessionName custom entries') has no in-doc anchor beyond the bare custom message type and must be labeled an external-format dependency.",
+      "evidence": [
+        { "path_line": "DESIGN.md:74", "snippet": "user/assistant/attachment/ai-title/mode/permission-mode/queue-operation/file-history-snapshot" },
+        { "path_line": "DESIGN.md:74", "snippet": "v3 session format: session/model_change/thinking_level_change/message{user|assistant|toolResult|bashExecution|custom|branchSummary|compactionSummary}" },
+        { "path_line": "DESIGN.md:151", "snippet": "Sessions upsert policy: COALESCE-based — never overwrite non-null with null" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "'session8' occurs exactly once, in the Fleet card anatomy, and is never defined. Its placement as a mono-typeset identity token beside source_app makes first-8-characters-of-session_id the only consistent reading; CC48's definition is accepted with the constraint that it be specified as display-only and never used as a join or lookup key.",
+      "evidence": [
+        { "path_line": "DESIGN.md:224", "snippet": "source_app + session8 in mono" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The identity gap extends beyond the tailer: §3.2 never states how the PI extension fills session_id/source_app/cwd either. The seq contract proves the extension knows session identity — it stamps a monotonic per-session counter — but the derivation from PI's runtime context to envelope fields is unwritten, so CC48's 'push paths carry the same fields explicitly' is true as an envelope requirement while only the CC hook path documents HOW.",
+      "evidence": [
+        { "path_line": "DESIGN.md:67", "snippet": "Seq: the extension stamps a monotonic per-session `seq` (uint, starts 1)" },
+        { "path_line": "DESIGN.md:60", "snippet": "hoists only `source_app` (= leaf dir name of `cwd`) and `ts`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "A further identity join the question's evidence did not list is also unspecified: CC liveness is pid-keyed — registry files carry pid, status, updatedAt — while the status machine consumes registry liveness per-session and the sessions table carries a pid column, yet no documented source populates sessions.pid or maps pid to session_id (hook stdin's inventory does not include pid). The →idle/→done derivations for CC therefore rest on an unspecified join, and the identity table must include this row.",
+      "evidence": [
+        { "path_line": "DESIGN.md:71", "snippet": "`/host/claude/sessions/*.json` (live registry: pid, status, updatedAt)" },
+        { "path_line": "DESIGN.md:78", "snippet": "registry (poll 2s): presence + `updatedAt` freshness = alive" },
+        { "path_line": "DESIGN.md:168", "snippet": "Inputs: events, CC registry liveness, PI heartbeat." },
+        { "path_line": "DESIGN.md:133", "snippet": "transcript_path TEXT, pid INT, started_at TEXT" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The doc already practices verbatim-path-segment identity where the segment IS the identifier — todos live under tasks/<sessionId>/ — and the tail event_id formula already binds event identity to file identity. CC48's filename-stem rule is the same principle, so the identity table should state it as a rule: verbatim path segments (transcript filename stem, tasks session directory) are valid identity sources; transformed segments (project slug directories) are never decoded.",
+      "evidence": [
+        { "path_line": "DESIGN.md:71", "snippet": "`/host/claude/tasks/<sessionId>/*.json` (todos)" },
+        { "path_line": "DESIGN.md:160", "snippet": "event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Routing stem-vs-sessionId mismatches into parser_malformed_lines would overload a counter with already-defined semantics: the doc defines it as torn-tail/malformed-line accounting with skip-and-retry recovery, and the design's established drift pattern is a distinct counter per anomaly class surfaced in the Status view (as with 'unknown event types seen'). An identity mismatch is a different anomaly class and needs its own counter, surfaced alongside the other ingest-health signals.",
+      "evidence": [
+        { "path_line": "DESIGN.md:73", "snippet": "Malformed/partial trailing lines are skipped silently and counted (`parser_malformed_lines`)" },
+        { "path_line": "DESIGN.md:280", "snippet": "12.2 Torn/partial JSONL tails: skip + count (`parser_malformed_lines`)" },
+        { "path_line": "DESIGN.md:281", "snippet": "Status view surfaces \"unknown event types seen\" counter as the upgrade signal." },
+        { "path_line": "DESIGN.md:232", "snippet": "STATUS: ingest health per path" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "CC transcript lines carry sessionId, cwd, and gitBranch fields, and PI v3 session header lines carry an id and cwd — imported from claude-code-log's Pydantic canon and the PI v3 format that DESIGN.md:74 names as parser provenance, but never enumerated field-by-field in this doc; the identity table makes that external dependency explicit and data_version is the armor if the formats drift.",
+    "The interviewer's verified premise that CC/PI project-slug directory names are lossy transforms of cwd is accepted as given; the doc itself never describes the slug format at all, which is independently why no decode contract could be written even if decoding were wanted.",
+    "session8 = first 8 characters of session_id is a reconstruction from display context (DESIGN.md:224), not a documented definition — that is precisely the defect being fixed.",
+    "The PI extension has in-process access to session identity sufficient to fill envelope fields, implied by its per-session seq stamping (DESIGN.md:67) and its modeling on the disler observability extension (DESIGN.md:64), but nowhere stated.",
+    "PI 'setSessionName' producing custom entries in session files is external knowledge; the doc evidences only a generic custom message type in the PI parser union (DESIGN.md:74)."
+  ],
+  "refutations": [
+    "The premise's 'the doc relies on cwd in line payloads' is correct as description but wrong as indictment: content-derived identity is the design's deliberate stance, stated normatively at the envelope (DESIGN.md:90, 101) and demonstrated on the hook path (DESIGN.md:60). Slug lossiness is the argument FOR that stance, not against it — and the cost of ever 'falling back' to slug decoding would be wrong source_app values that the COALESCE upsert (DESIGN.md:151) then freezes into sessions rows permanently. The defect is purely that §3.3 never writes the rule down; the fix is specification, not mechanism.",
+    "CC48's mismatch handling — incrementing parser_malformed_lines on a stem/sessionId disagreement — is refuted as detailed: that counter is defined for torn-tail parse noise with skip-and-retry semantics (DESIGN.md:73, 280), and overloading it dilutes both signals. The design's own pattern is one counter per anomaly class surfaced in Status (DESIGN.md:281, 232); identity mismatch deserves its own counter, with filename-stem-wins attribution kept because the tail event_id already binds identity to the file (DESIGN.md:160).",
+    "CC48's table is under-scoped as proposed: a CC-tail/PI-tail table plus 'push paths carry the same fields explicitly' leaves two identity sources still unspecified — the PI extension's derivation from runtime context (only the seq stamp at DESIGN.md:67 implies session knowledge) and the pid→session_id join that CC registry liveness requires (DESIGN.md:71, 78 vs 168, 133). After a tail-only fix, the branch question 'is identity fully specified' would still answer no; the table must enumerate all five sources: CC hooks, PI extension, CC tail, PI tail, and the registry/tasks sidecars.",
+    "The question's 'never stated' needs one calibration in the ruling: at the agent level, one tail identity derivation IS stated — agent_id from meta.json (DESIGN.md:113). That matters beyond pedantry because it locates the fix: the doc already has the layer (§4.3 source mappings) where per-source identity rules live, so the remedy is completing an existing table, not inventing a new architectural surface."
+  ],
+  "follow_up_questions": [
+    "Where does the identity table live normatively — a §4.4 subsection that §3.1/§3.2/§3.3 each reference, so there is exactly one home for derivation rules rather than three partial restatements?",
+    "What is the fallback when a CC transcript line lacks a cwd field (attachment, file-history-snapshot, and similar line types): inherit the last-seen cwd within the same file under the single-writer assumption, or null plus a counted anomaly?",
+    "What is the actual pid→session_id source — does the registry file content carry a session id beyond the documented pid/status/updatedAt triple, or must sessions.pid be populated from another path entirely?",
+    "For PI tail, which header field is authoritative for session_id, and does the v3 'session' line carry cwd and a title, or must those be inherited from later entries?",
+    "Is git_branch latest-wins on mid-session branch switches (COALESCE permits non-null overwriting non-null), and should the Session Detail header's branch be allowed to change over time the way 'model history' already implies for models?",
+    "Is session8 guaranteed to appear nowhere as a lookup or filter key — and should the identity table say so explicitly to prevent it leaking into /api/sessions?q= matching?"
+  ],
+  "open_unknowns": [
+    "The field-level inventory of CC transcript lines (whether sessionId, cwd, gitBranch appear on every line type or only some) — DESIGN.md:74 names the parser canon but never enumerates fields; evidence-silent.",
+    "The field-level content of the PI v3 'session' header line (id, cwd, title presence) — DESIGN.md:74 lists line types only; evidence-silent.",
+    "The pid→session_id join source for CC registry liveness (DESIGN.md:71, 78, 133) — no documented populator anywhere; evidence-silent.",
+    "How the PI extension derives session_id/source_app/cwd from its runtime context for envelope population (§3.2) — evidence-silent.",
+    "The slug format of /host/claude/projects/** and /host/pi/sessions/** directory names — never described in the doc, so the lossiness premise, while accepted, is externally sourced.",
+    "The population source and update policy for sessions.title and sessions.git_branch (DESIGN.md:137) — the confirmed premise of this branch; evidence-silent in the doc as written.",
+    "Whether PI setSessionName-style entries exist as a distinguishable custom subtype in session files — not in the doc; only the generic custom message type is evidenced (DESIGN.md:74)."
+  ]
+}

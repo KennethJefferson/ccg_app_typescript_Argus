@@ -1,0 +1,212 @@
+{
+  "persona": "scout",
+  "question_id": "B11",
+  "answer": "Work: yes — every declared hop carries an explicit ceiling, and bounding is goal-level text, not incidental (G3: 'fire-and-forget, always-exit-0, byte-capped', 14). Growth: deliberately no on one axis — stored history — with the deliberateness written into the same sentence that declines to bound it (153). And the branch premise needs one correction before this closes: 'DB growth never surfaced' is wrong as written — 'DB size' is already a designed Status readout (232) and /healthz carries a db field (210); what is never surfaced is the derivative (rate, projection, any estimate), and the readout's scope versus the backup directory sharing the same volume (285, 247) is undefined. THE BOUND MAP THE TEXT DECLARES — emitters: the CC shim is hard-bounded in time and exit behavior (AbortSignal.timeout(1500) → swallow ALL errors → exit 0 unconditionally, 59; hook entry async:true, timeout:5, 58; wall time ≤500ms p95 [test], 294); the PI extension is bounded in batch (≤50 events or 500ms), abort (2s), retry memory (≤500-event drop-oldest ring), and probe cost (3s abort, session_start only) (66; ≤1ms amortized per event, 295), and bounded at subscription time by excluding the document's own named worst-case input ('NEVER message_update, the documented O(N²) firehose', 65), with boot snapshots 'names and hashes only, never bodies' (65). Write path: one serialized writer, transactions ≤200 events or 50ms, queue capped at 10k → 503 + Retry-After (156), with durability-differentiated shedding — emitters drop-and-continue, the tailer pauses and resumes because files are the durable log and gap-fill is automatic (156, 279). Tailer: watch scope limited to mtime within 30d default and the initial scan window-limited the same way; all-time is reserved for explicit 'backfill runs' (72) / an 'explicit maintenance action with progress reporting' (286); steady state reads stored byte offsets (73); poll cadence fixed (interval 400/binaryInterval 1200, 72; ≤400ms nominal with lag surfaced, 299); crash containment via an 'error-bounded interval loop' watchdog (317). Read side: live buffer capped at 1,000 rows and pulse chart O(60) regardless of rate (282), virtualized 10k-row scroll [test] (298), paged endpoints with limit/before params (203, 205), snapshot bounded as 'active + recent N' (202), SSE ≤16 clients with a 15s heartbeat (297, 201). Per-unit growth: the envelope itself declares payload 'byte-capped per 11.3' (98); caps are 32k/16k/32k text/args/results plus 4MB batch with a truncation suffix (271); posture is 'events + bounded excerpts' with depth left in source JSONL (22). Whole resource classes excluded by construction: 'Argus never calls an LLM' (272) and 'NO outbound network calls at runtime' (270), both rooted in G3 (14). THE UNBOUNDED REMAINDER — (1) event rows: 'Retention: none by default (history is the product)' (153), surrounded by a consistent opt-in destruction ethic (env off, 263; auth-gated prune endpoint, 211; clean.bat keeps the volume, 256; teardown.bat choice-gated and 'DESTROYS event history; says so', 257; 'the only intentional destroyer', 285) with the pruning UI explicitly deferred to Phase 2 D-J (307) — unbounded ON PURPOSE; premise and CC48 are right here. (2) But prune's stated scope is one table — 'delete events older than N days but keep session rollup rows forever' (153) — and agents (141), tasks (144), tail_state (148), and the §5.3 side index (161) appear in no retention or cleanup sentence anywhere, so growth floors persist even with retention enabled. (3) Backups multiply the axis: daily VACUUM INTO keep-7 (285) parks up to seven full DB copies inside the same argus-data volume that holds the live DB (38, 247), and no size statement covers them. (4) §12 promises 'each with mechanism, not hope' (277) yet contains no disk-exhaustion entry — 12.7 is corruption/loss only (285) — and §13 contains no memory or disk budget line at all (292–300 cover latency, throughput, fps, and query time). (5) Bound denominations: the 10k queue (156) and the 500-event ring (66) are counted in EVENTS while bytes are capped per field (271); their product — worst-case memory — is never stated; SSE ≤16 (297) carries no [test] marker under a header that enforces only 'where marked' (292); snapshot's 'recent N' (202) and the limit params (203, 205) have no stated constants, defaults, or maxima. (6) The 5s status sweep's cadence is stated twice (168; K6, 316) but its working set never — under no-retention defaults nothing says the sweep is O(active) rather than O(all sessions ever). (7) The only scale anchor is the 1M-row query budget (300), which §6.3 explicitly leans on as its warrant ('targets in §13 make this fine at local scale', 180) — a row-count point with no time dimension; no events/day figure exists anywhere in the document, so CC48's 'documented volume envelope' cannot be mapped from existing text (meta names 'counters', 149, but never enumerates a rate metric). (8) Log growth is never bounded: the only log mentions are a viewer (logs.bat --tail 200, 253) and 'tailer crash → logged' (317). NET — the premise's four bound citations verify exactly (153; 72+286; 156; 282); 'bounded except disk (deliberate)' is approximately right with two precision edits: 'disk' should read 'volume' (live DB + WAL + 7 backups share argus-data) and the bounded column has unstated denominations and working sets; CC48's surfacing fix is half pre-existing (size readout 232, prune endpoint 211 — the genuinely new parts are rate and projection); the volume envelope would be new normative content, not a mapping of existing text; no-auto-prune matches the text's own destruction ethic. One framing correction: the 30-day window (72) bounds WATCH/INGEST scope, not storage — events once ingested accumulate indefinitely by default (153); the premise's list mixes work bounds with growth bounds, and only the growth axis is left open.",
+  "claims": [
+    {
+      "claim": "All four of the premise's bound citations verify verbatim: retention off by default with its rationale inline, the 30-day tail window with backfill demoted to an explicit maintenance action, the 10k ingest queue with 503 backpressure, and the 1,000-row UI live buffer.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "Retention: none by default (history is the product)" },
+        { "path_line": "DESIGN.md:72", "snippet": "Watch scope limiter: only files with mtime within `ARGUS_TAIL_WINDOW_DAYS` (default 30) are watched" },
+        { "path_line": "DESIGN.md:286", "snippet": "initial scan window-limited (30d default); backfill beyond window is an explicit maintenance action with progress reporting." },
+        { "path_line": "DESIGN.md:156", "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`" },
+        { "path_line": "DESIGN.md:282", "snippet": "UI caps live buffer at 1,000 rows (older virtualized out / fetched on scroll); pulse chart buckets are O(60) regardless of rate." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Bounding emitter work is a goal-level invariant (G3 names fire-and-forget, always-exit-0, byte-capped as the contract), and both emitters carry explicit ceilings: the CC shim is time-bounded (1500ms abort), behavior-bounded (unconditional exit 0), config-bounded (timeout:5, async:true), and budget-bounded (≤500ms p95 with a [test] marker); the PI extension is bounded in batch size/cadence, retry memory, probe cost, and amortized overhead.",
+      "evidence": [
+        { "path_line": "DESIGN.md:14", "snippet": "emitters are fire-and-forget, always-exit-0, byte-capped" },
+        { "path_line": "DESIGN.md:59", "snippet": "`AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally" },
+        { "path_line": "DESIGN.md:58", "snippet": "\"async\":true,\"timeout\":5" },
+        { "path_line": "DESIGN.md:66", "snippet": "batch ≤50 events or 500ms" },
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest)" },
+        { "path_line": "DESIGN.md:294", "snippet": "- Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]." },
+        { "path_line": "DESIGN.md:295", "snippet": "- Extension overhead per event ≤1ms amortized (batching); batch flush ≤500ms cadence." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Input volume is bounded at subscription time, not just at ingest: the PI extension excludes the document's own named worst-case stream (message_update, 'the documented O(N²) firehose'), stores boot snapshots as names+hashes only, and limits the health probe to one 3s-bounded call at session_start — the design prunes unbounded inputs before they exist.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "NEVER `message_update`, the documented O(N²) firehose" },
+        { "path_line": "DESIGN.md:65", "snippet": "names and hashes only, never bodies" },
+        { "path_line": "DESIGN.md:66", "snippet": "`/healthz` probe with 3s abort at `session_start` only" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The write path is bounded with a durability-differentiated shed policy: serialized single writer, transactions capped at ≤200 events or 50ms, queue capped at 10k with 503 + Retry-After — and the overflow behavior is split by recoverability: push emitters drop-and-continue (files remain the durable log, gap-fill automatic via the tailer) while the tailer pauses and resumes because it alone can re-read.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "queue flushes in transactions of ≤200 events or 50ms" },
+        { "path_line": "DESIGN.md:156", "snippet": "(emitters drop-and-continue by design; tailer pauses and resumes — it can always catch up later from files)" },
+        { "path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tailer work is bounded in both regimes and contained on failure: cold start and steady-state watching are mtime-windowed (30d default), all-time scans are reserved for explicit backfill runs / maintenance actions with progress reporting, change handling reads from stored byte offsets rather than whole files, poll cadence is fixed with lag surfaced at /healthz, and a watchdog keeps the tailer on an error-bounded interval loop outside the request path.",
+      "evidence": [
+        { "path_line": "DESIGN.md:72", "snippet": "(configurable up to all-time for backfill runs)" },
+        { "path_line": "DESIGN.md:72", "snippet": "usePolling: true, interval: 400, binaryInterval: 1200" },
+        { "path_line": "DESIGN.md:73", "snippet": "on change, read from stored byte offset" },
+        { "path_line": "DESIGN.md:299", "snippet": "- Tailer poll cycle ≤400ms nominal; lag surfaced at /healthz (`tailer.lagMs`)." },
+        { "path_line": "DESIGN.md:286", "snippet": "initial scan window-limited (30d default); backfill beyond window is an explicit maintenance action with progress reporting." },
+        { "path_line": "DESIGN.md:317", "snippet": "[mechanism: tailer runs on its own error-bounded interval loop, not in request path]" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The read side declares bounds at every surface: 1,000-row live buffer with O(60) chart buckets regardless of rate, virtualized scroll budgeted at 10k rows [test], paged timeline and session endpoints with limit/before parameters, a snapshot bounded to 'active + recent N', SSE sized at ≤16 concurrent clients, and a fixed 15s SSE heartbeat.",
+      "evidence": [
+        { "path_line": "DESIGN.md:282", "snippet": "UI caps live buffer at 1,000 rows" },
+        { "path_line": "DESIGN.md:298", "snippet": "- UI: 60fps scroll on 10k-row session via virtualization; initial Fleet paint ≤1s from /api/snapshot [test: Playwright budget]." },
+        { "path_line": "DESIGN.md:202", "snippet": "sessions (active + recent N)" },
+        { "path_line": "DESIGN.md:205", "snippet": "GET  /api/sessions/:id/events?kinds=&limit=&before_id=   (paged timeline)" },
+        { "path_line": "DESIGN.md:297", "snippet": "- SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit." },
+        { "path_line": "DESIGN.md:201", "snippet": "heartbeat comment every 15s" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Per-unit growth is capped at the schema layer and the policy layer: the envelope field itself declares payload 'byte-capped per 11.3', the caps are enumerated (text ≤32,000, args ≤16,000, results ≤32,000, batch ≤4MB) with a visible truncation suffix, and the product posture confines Argus to 'events + bounded excerpts' with deep content left in source JSONL — so disk grows linearly in row count with a capped constant, not payload-unbounded.",
+      "evidence": [
+        { "path_line": "DESIGN.md:98", "snippet": "\"payload\": { \"raw, source-shaped JSON (byte-capped per 11.3)\" }," },
+        { "path_line": "DESIGN.md:271", "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" },
+        { "path_line": "DESIGN.md:271", "snippet": "`…[truncated N bytes]` suffix" },
+        { "path_line": "DESIGN.md:22", "snippet": "Argus stores events + bounded excerpts." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Two whole resource classes are excluded by construction rather than bounded: Argus makes zero LLM calls and zero outbound network calls at runtime, with the egress claim wired into verify.bat — the observer cannot consume the expensive resources it meters.",
+      "evidence": [
+        { "path_line": "DESIGN.md:272", "snippet": "Argus never calls an LLM." },
+        { "path_line": "DESIGN.md:270", "snippet": "the image makes NO outbound network calls at runtime" },
+        { "path_line": "DESIGN.md:14", "snippet": "the system makes zero LLM calls and zero external network calls by default" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The unbounded growth axis is deliberate and consistently governed: the no-retention default carries its rationale in the same sentence ('history is the product'), deletion exists only as opt-in (env off by default), explicit (auth-gated prune endpoint), or ceremony-gated (clean.bat keeps the volume; teardown.bat is choice-confirmed and self-labels 'DESTROYS event history'; 12.7 names teardown 'the only intentional destroyer'), and the richer retention/pruning UI is explicitly deferred to Phase 2 D-J — CC48's 'no auto-prune' matches the text's own destruction ethic.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "Retention: none by default (history is the product)" },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_RETENTION_DAYS` (off)" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" },
+        { "path_line": "DESIGN.md:256", "snippet": "(image; volume kept)" },
+        { "path_line": "DESIGN.md:257", "snippet": "(DESTROYS event history; says so)" },
+        { "path_line": "DESIGN.md:285", "snippet": "teardown.bat is the only intentional destroyer and says so." },
+        { "path_line": "DESIGN.md:307", "snippet": "D-J retention/pruning UI" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The premise's fifth item is overstated: 'DB size' is a designed readout on the Status view and /healthz exposes a db field, so the FOOTPRINT is surfaced; what is genuinely never surfaced is growth — no rate, no projection, no estimate appears anywhere — and the size readout's scope is undefined relative to the backup directory that shares the same /data volume.",
+      "evidence": [
+        { "path_line": "DESIGN.md:232", "snippet": "DB size, schema_rev, pricing table staleness" },
+        { "path_line": "DESIGN.md:210", "snippet": "{ ok, db, tailer: {watched, lagMs}, ingest: {lastCcAt, lastPiAt}, version }" },
+        { "path_line": "DESIGN.md:285", "snippet": "WAL + daily `VACUUM INTO /data/backup/argus-<date>.db` (keep 7)" },
+        { "path_line": "DESIGN.md:247", "snippet": "volumes: `argus-data:/data`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Prune's stated scope is a single table: the retention sentence deletes 'events older than N days' and explicitly keeps session rollup rows forever, while the agents, tasks, and tail_state tables and the §5.3 dedup side index appear in no retention, prune, or cleanup sentence anywhere in the document — growth floors persist even with retention enabled.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "delete events older than N days but keep session rollup rows forever" },
+        { "path_line": "DESIGN.md:141", "snippet": "agents(  agent_id TEXT, session_id TEXT, type TEXT, name TEXT, parent_agent_id TEXT," },
+        { "path_line": "DESIGN.md:144", "snippet": "tasks(   session_id TEXT, task_id TEXT, subject TEXT, status TEXT, updated_at TEXT," },
+        { "path_line": "DESIGN.md:148", "snippet": "tail_state(path TEXT PRIMARY KEY, byte_offset INT, size INT, mtime INT, head_sha TEXT);" },
+        { "path_line": "DESIGN.md:161", "snippet": "via UPSERT on those keys held in a side index table" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The backup mechanism multiplies the one unbounded axis inside the same volume: 12.7 schedules a daily VACUUM INTO with keep-7 into /data/backup, and /data is the same named volume (argus-data) that holds the live DB — so the volume can hold up to seven additional full copies of an unbounded database, with the backups count-capped but size-uncapped and absent from every size or budget statement.",
+      "evidence": [
+        { "path_line": "DESIGN.md:285", "snippet": "WAL + daily `VACUUM INTO /data/backup/argus-<date>.db` (keep 7)" },
+        { "path_line": "DESIGN.md:38", "snippet": "SQLite WAL @ /data/argus.db (named volume argus-data)" },
+        { "path_line": "DESIGN.md:247", "snippet": "volumes: `argus-data:/data`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Disk exhaustion is the missing failure mode and the missing budget class: §12's header promises a mechanism for each failure mode but contains no volume-full entry (12.7 covers corruption/loss only), and §13's seven budget lines cover latency, throughput, fps, and query time — no memory ceiling and no disk line exist anywhere, despite disk being the design's one deliberately unbounded axis.",
+      "evidence": [
+        { "path_line": "DESIGN.md:277", "snippet": "## 12. Failure modes & recovery (each with mechanism, not hope)" },
+        { "path_line": "DESIGN.md:285", "snippet": "12.7 DB corruption/loss: WAL + daily" },
+        { "path_line": "DESIGN.md:292", "snippet": "## 13. Performance budgets (local scale, enforced by tests where marked)" },
+        { "path_line": "DESIGN.md:300", "snippet": "- DB: events table at 1M rows must keep Fleet/Usage queries <100ms (indexes above) [test, synthetic 1M fixture]." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Several declared bounds are imprecise in denomination, enforcement, or value: the 10k queue and 500-event ring are denominated in EVENTS while bytes are capped per-field elsewhere (the product — worst-case queue memory — is never stated); §13 enforces only 'where marked' and the SSE ≤16 line carries no [test] marker (an assumption, not an enforced cap); and two read bounds are declared without constants — snapshot's 'recent N' and the limit params have no stated defaults or maxima.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "if queue >10k events" },
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest)" },
+        { "path_line": "DESIGN.md:271", "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" },
+        { "path_line": "DESIGN.md:292", "snippet": "enforced by tests where marked" },
+        { "path_line": "DESIGN.md:297", "snippet": "- SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit." },
+        { "path_line": "DESIGN.md:202", "snippet": "sessions (active + recent N)" },
+        { "path_line": "DESIGN.md:203", "snippet": "GET  /api/sessions?status=&source=&app=&q=&limit=&before=" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The status machine's recurring sweep is bounded in cadence but not in working set: the 5s timer is stated twice (§6.1 and K6), yet no sentence says whether the sweep evaluates only live/recent sessions or every session row ever stored — under the no-retention default, the input set of the design's one always-on compute loop is unstated.",
+      "evidence": [
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep." },
+        { "path_line": "DESIGN.md:316", "snippet": "status machine timer sweep is 5s" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The document's only scale anchor is a row-count point with no time dimension: the 1M-row query budget is the tested envelope, §6.3 explicitly leans on §13 targets as its warrant for query-time aggregation, and no events/day figure, rate measurement, or growth estimate exists anywhere — meta declares 'counters' without enumerating any rate metric — so nothing in the text connects measured usage to time-to-envelope, and CC48's 'documented volume envelope' cannot be mapped from existing text.",
+      "evidence": [
+        { "path_line": "DESIGN.md:300", "snippet": "events table at 1M rows must keep Fleet/Usage queries <100ms" },
+        { "path_line": "DESIGN.md:180", "snippet": "(no materialized views in v1; targets in §13 make this fine at local scale)" },
+        { "path_line": "DESIGN.md:149", "snippet": "meta(key TEXT PRIMARY KEY, value TEXT);    -- schema_rev, install ids, counters" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "'Work' is read as per-stage compute/memory/latency and 'growth' as persistent storage axes; boundedness is judged against the text's stated defaults (retention off, 30d window), since both escape hatches (ARGUS_RETENTION_DAYS, all-time backfill) are explicit opt-ins (DESIGN.md:263, DESIGN.md:72).",
+    "'DB size' (DESIGN.md:232) is read as a point-in-time readout of the database; the document does not define whether it includes the WAL or /data/backup contents (DESIGN.md:285), so its scope is flagged as undefined rather than assumed either way.",
+    "§13 lines without a [test] marker (DESIGN.md:295, 297, 299) are treated as stated budgets/assumptions rather than enforced caps, per the section header's own qualifier 'enforced by tests where marked' (DESIGN.md:292).",
+    "'Up to seven additional full copies' reads each VACUUM INTO output (DESIGN.md:285) as a compacted full copy of the database at its date — at most live-DB size each — with keep-7 retained concurrently; this is the textual upper bound, not a measured footprint.",
+    "The subject is a pre-code design document: 'bounded' means a stated mechanism, constant, or test exists in the text — not measured runtime behavior."
+  ],
+  "refutations": [
+    "Premise item 5 ('DB growth never surfaced') is wrong as written: DESIGN.md:232 places 'DB size' on the Status view and DESIGN.md:210 puts a db field in /healthz. The defensible form is narrower: growth — rate, projection, or any estimate — is never surfaced, and the size readout's scope (file vs volume including /data/backup, DESIGN.md:285) is undefined. The distinction changes the fix from 'add a surface' to 'add the derivative to an existing surface'.",
+    "The premise's bound list mixes kinds: the 30-day window (DESIGN.md:72) is a WATCH/INGEST-scope bound, not a growth bound — events ingested within successive windows accumulate indefinitely under the no-retention default (DESIGN.md:153). Reading the window as a storage limiter would be a category error; storage has exactly one declared limiter and it is opt-in.",
+    "CC48's 'bounded except disk (deliberate)' needs two precision edits to match the text: (a) 'disk' should be 'volume' — the same argus-data volume holds the live DB, the WAL, and up to seven daily full backups (DESIGN.md:38, 247, 285), so the unbounded axis is multiplied, not single; (b) the bounded column is not airtight — the 5s sweep's working set is unstated (DESIGN.md:168), the queue/ring bounds are event-denominated with no stated byte product (DESIGN.md:156, 66, 271), and SSE ≤16 is an unmarked assumption under a header that enforces only 'where marked' (DESIGN.md:297, 292).",
+    "CC48's 'surface DB size/rate/projection + prune affordance' is half pre-existing: the size readout is already designed (DESIGN.md:232) and the prune affordance already ships in v1 as the auth-gated endpoint (DESIGN.md:211) plus env knob (DESIGN.md:153); only rate and projection are genuinely new. A full pruning UI would cross a deliberately drawn phase boundary — 'retention/pruning UI' is explicitly Phase 2 D-J (DESIGN.md:307).",
+    "CC48's 'docs state the expected volume envelope' cannot be satisfied by mapping existing text: the document contains per-field byte caps (DESIGN.md:271) and one row-count test point (DESIGN.md:300) but no events/day distribution or MB/day figure anywhere; meta's 'counters' (DESIGN.md:149) are named but unenumerated. Any stated envelope would be new normative content — and the only in-text path to an honest one is measurement at runtime, not constants in docs."
+  ],
+  "follow_up_questions": [
+    "What is the scope of the Status view's 'DB size' readout (DESIGN.md:232) — argus.db alone, or volume-level including the WAL and /data/backup's keep-7 copies (DESIGN.md:285)?",
+    "Will Status (or /healthz) gain measured events/day and a projection to the §13 tested point — days-to-1M-rows at current rate (DESIGN.md:300) — and is the meta counters mechanism (DESIGN.md:149) the intended carrier?",
+    "Will §12 gain a disk-exhaustion entry: what does ingest return when the volume is full (does the 503 valve of DESIGN.md:156 apply to SQLITE_FULL?), and does the daily VACUUM INTO (DESIGN.md:285) verify free-space headroom before copying?",
+    "Is the 5s timer sweep's working set (DESIGN.md:168) bounded to non-terminal/recent sessions, or does it scan every sessions row ever stored under the no-retention default (DESIGN.md:153)?",
+    "Should prune cascade beyond events — §5.3 side-index rows (DESIGN.md:161), tail_state rows for files outside the watch window (DESIGN.md:148), agents/tasks rows (DESIGN.md:141, 144) — or is their growth declared negligible and accepted in writing?",
+    "What does Usage's 'All' date-range chip (DESIGN.md:231) render for ranges whose events were pruned while session rollups survive (DESIGN.md:153) — rollup-derived totals, gaps, or an annotation?",
+    "Will the declared-but-unvalued read bounds get constants: snapshot's 'recent N' (DESIGN.md:202) and default/maximum values for the limit params (DESIGN.md:203, 205)?",
+    "Is the 10k ingest queue (DESIGN.md:156) also bounded in bytes given per-event caps up to the 11.3 limits (DESIGN.md:271), and is SSE's ≤16-client figure (DESIGN.md:297) enforced (connection cap) or assumed (load estimate)?",
+    "Is container/application log output bounded by any rotation policy — the document's only log references are the logs.bat viewer (DESIGN.md:253) and 'tailer crash → logged' (DESIGN.md:317)?"
+  ],
+  "open_unknowns": [
+    "Behavior at volume exhaustion — ingest's response to SQLITE_FULL, VACUUM INTO failure when headroom is insufficient — no §12 entry exists (DESIGN.md:277–288 are silent).",
+    "The working set of the 5s status sweep (DESIGN.md:168) — O(active) vs O(all stored sessions) is never stated.",
+    "The scope of the 'DB size' readout (DESIGN.md:232) relative to the WAL and /data/backup (DESIGN.md:285) in the shared argus-data volume (DESIGN.md:247).",
+    "Any memory ceiling for the ingest queue or SSE buffers in bytes — §13 (DESIGN.md:292–300) contains no memory line; the 10k bound is event-denominated (DESIGN.md:156).",
+    "The value of snapshot's 'recent N' (DESIGN.md:202) and defaults/maxima for limit params (DESIGN.md:203, 205).",
+    "Cleanup lifecycle for tail_state rows (DESIGN.md:148), the §5.3 side index (DESIGN.md:161), and agents/tasks rows (DESIGN.md:141, 144) — no retention sentence covers them.",
+    "WAL checkpoint/size policy — the doc names the journal mode (DESIGN.md:119) but never bounds WAL growth between checkpoints.",
+    "Container/application log growth and rotation (only mentions: DESIGN.md:253, DESIGN.md:317).",
+    "Actual events/day baseline on this machine — no figure exists anywhere in the document, so no volume envelope is derivable from text alone.",
+    "Duration and IO cost of the daily VACUUM INTO as the DB grows (DESIGN.md:285) — a full-DB copy through the same volume while the single-writer queue runs — evidence-silent."
+  ]
+}

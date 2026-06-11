@@ -1,0 +1,220 @@
+{
+  "persona": "architect",
+  "question_id": "B2",
+  "answer": "Architect's position: CC48's verdict is right in outcome — §5.3 is not buildable from the document as written — but it under-credits the design where it is structurally strongest and over-prescribes where its fix is weakest. First, the defense. The 'money never double-counts' guarantee (161) was designed as enforcement-by-PREVENTION, not by query-time filtering: when the shared key matches, the tail copy enriches the push row instead of inserting, so a second usage-bearing row never exists and any naive aggregation is automatically safe. That is a coherent strategy, and for CC it is enforced by capture topology alone: none of the 14 hook events maps to a usage-bearing kind (112) — CC usage enters exclusively through tail assistant lines (113) — so there is no CC push/tail money overlap to dedup in the first place. The dedup machinery protects CC event-count hygiene (already conceded at K3), not CC dollars. The real money exposure is PI-only: the extension pushes per-turn usage + cost.total (65) AND the PI session JSONL is tailed into the same kinds, so PI money integrity rests entirely on the (session_id, responseId/message-id) match — and K5 (315) concedes that key can drift. Now the concessions, which decide the verdict. (1) The mechanism's substrate is named but never defined: the UPSERT runs 'on those keys held in a side index table' (161) that appears nowhere in §5.1; the §5.1 header's 'DDL sketch' framing (121) is a partial excuse, but the table is load-bearing, not an optimization — the natural keys are not hoisted columns and no declared index covers them (131), so without that table there is no UNIQUE surface for the UPSERT at all. (2) The failure path is unhandled: when no shared key matches, 'both rows stay' (161) with no elected flag, no aggregation filter, no quarantine — so under K5 drift, two usage-bearing PI rows both enter /api/usage and the guarantee silently fails. 12.5's 'computed only from deduped/enriched rows' (283) restates the promise without adding any mechanism a query could use. (3) The rollup trigger is insert-only: 'totals are recomputed incrementally on event insert' (151) — but enrichment is an UPDATE, so enriched usage either never reaches session totals or double-adds; unspecified either way. (4) Tail identity is shakier than it looks: tail rows carry seq=null (94) so the entire tail idempotency story rests on event_id determinism, yet the uuid-or-offset selection in the formula (160) is undefined and offsets are not invalidated when an identity mismatch forces a whole-file reread (73). The money blast radius of that instability is bounded ONLY under the unstated assumption that usage-bearing lines always carry uuids. (5) Nothing tests the dangerous path: the sole money fixture is a tail-only JSONL parity corpus (188) and verify.bat's smoke seeds via push (260) — PI push+tail enrichment, the exact mechanism K5 says can break, has zero declared coverage. On CC48's fixes: (a) support — and note the design already owns the right substrate: one serialized writer flushing in transactions (156) means side-table upsert + events UPDATE + rollup delta can share one transaction, making the crash-safe lifecycle cheap. (b) support the uuid-over-offset pin and offset invalidation on reread; but the CC nat_key precedence is vacuous for money (no CC push row exists for an assistant message to enrich — see refutation R2). (c) REFUTE the ±120s window election as specified: it is order- and clock-dependent, so the same corpus replayed in a different arrival order elects different rows, breaking §5.3's own replay-idempotency ethos (159) and making the very fixture (d) proposes flaky. Replace it with a deterministic rule: usage-bearing rows REQUIRE a nat_key (enforced at the Zod layer); a usage-bearing row without one gets its usage quarantined — stored, excluded from money, surfaced in the Status counter CC48 already proposes. No clocks, no windows, same auditability. Note that simple path-precedence (e.g. 'push always wins') is NOT available as the easy alternative, because 12.1 makes tail gap-fill of money a hard requirement (279) — election of some form is genuinely needed, which is why the side table must be first-class. Verdict: intent sound, CC half structurally enforced, PI half conditional on an undefined table, an unhandled match-failure path, an unspecified rollup-update path, and an untested mechanism. Not buildable as written; buildable with (a)+(b)+(d) and a determinized (c).",
+  "claims": [
+    {
+      "claim": "The enrichment mechanism depends on a 'side index table' that §5.3 names but §5.1's DDL never defines — the seven declared tables (events, sessions, agents, tasks, model_pricing, tail_state, meta) contain no such table, so the declared UPSERT has no schema object to run against.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:161",
+          "snippet": "via UPSERT on those keys held in a side index table"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "Partial defense: §5.1 self-describes as a sketch, so the omission is plausibly drafting incompleteness rather than architectural contradiction — but at grill-stage a named, load-bearing component must appear in the schema.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:121",
+          "snippet": "5.1 Tables (DDL sketch; raw JSON + hoisted columns; `json_extract` for everything else)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The side table is load-bearing, not an optimization: the dedup natural keys (message uuid/responseId, call_id) are not hoisted columns on events, and none of the declared indexes covers them, so there is no UNIQUE surface on which an UPSERT could conflict — the side table is the only possible lookup/conflict path.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:131",
+          "snippet": "indexes: (session_id, id), (kind, id), (source_app, id), (ts), UNIQUE(source, session_id, seq) WHERE seq IS NOT NULL"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "For CC, money integrity is enforced by capture topology, not by dedup: the normative mapping of the 14 hook events contains no assistant_message or any usage-bearing kind, so the CC push path never creates a usage row that could double-count against tail.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "CC hooks: SessionStart→session_start · SessionEnd→session_end · UserPromptSubmit→user_prompt · PreToolUse→tool_start · PostToolUse→tool_end(status=ok)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "CC usage enters exclusively via the tail path (transcript assistant lines), confirming that cross-path dedup protects CC event-count hygiene rather than CC dollars.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "assistant lines→assistant_message (usage attached; tool_use blocks additionally emit tool_start identities for pairing)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The PI path is the real double-count exposure: the extension pushes per-turn usage and reported cost, while PI session JSONL is tailed into the same kinds — two usage-bearing copies of the same turn exist whenever both paths are active.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "Per-turn metrics from `message_end.usage`: input/output/cacheRead/cacheWrite tokens + `cost.total` (PI computes cost itself)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The guarantee is prevention-based and therefore conditional: when no shared key matches, both rows stay, and no schema marker (elected flag), no aggregation filter, and no quarantine rule exists to exclude the second usage-bearing row from money queries.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:161",
+          "snippet": "Where no shared key exists, both rows stay (kinds differ; UI groups by call_id/turn anyway)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The design itself concedes the single point of failure: the PI enrichment match key (responseId/message-id) can drift across PI versions, and data_version armor only labels the drift — it does not prevent the resulting double-count.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:315",
+          "snippet": "PI push+tail enrichment matching uses responseId/message-id which PI could change across versions"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The tail event_id formula leaves the uuid-vs-offset selection rule undefined: nothing states when a line uses its uuid versus its byte offset, so two parser revisions (or two code paths) can derive different event_ids for the same line, defeating the 're-scans never duplicate' property.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:160",
+          "snippet": "`event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)` → re-scans never duplicate"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "Offset-based event_ids are not reconciled with the whole-file reread path: an identity mismatch triggers a full reread, and post-rewrite offsets need not match prior ones, so offset-keyed rows can re-insert under new ids — duplicates the deterministic-id scheme was supposed to prevent.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:73",
+          "snippet": "on identity mismatch (rotation/rewrite — CC rewrites `sessions/<pid>.json` wholesale; PI rewrites tasks), reread whole file"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The money blast radius of the offset instability is bounded only by an UNSTATED assumption — that usage-bearing lines always carry uuids; if that holds, offset churn double-lists only uuid-less, usage-free kinds, which stays inside K3's accepted count-integrity boundary rather than breaching the money guarantee.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:313",
+          "snippet": "allows occasional double-listing of the same MOMENT as two event rows (push + tail) when no shared key exists"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The rollup pipeline is specified insert-only, but enrichment is an UPDATE that fills usage columns on an existing row: as written, enriched usage either never reaches session totals or risks double-adding — the update path into rollups is simply unspecified.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:151",
+          "snippet": "totals are recomputed incrementally on event insert inside the same transaction"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The only declared money-accuracy test is tail-only: the ccusage parity fixture runs a JSONL corpus through both tools, which exercises the tail parser and pricing math but never the push+tail enrichment path.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "verify.bat's declared contents confirm the coverage hole: unit tests, the tail-only parity fixture, and a push-seeded smoke — no test feeds the same logical turn through both a push ingest and a tail scan and asserts single-counted usage.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:260",
+          "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "§12.5 restates the guarantee without adding mechanism: 'computed only from deduped/enriched rows' implies a query-time filter, but no schema element (flag, view, or join) exists for a query to filter on — the phrase is aspiration, not enforcement.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:283",
+          "snippet": "money figures computed only from deduped/enriched rows"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The architecture already owns the substrate that makes CC48's fix (a) cheap and crash-safe: a single serialized writer flushing in bounded transactions means the side-table upsert, the events-row UPDATE, and the rollup delta can be committed atomically with no new concurrency machinery.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "queue flushes in transactions of ≤200 events or 50ms"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "Simple path precedence ('push always wins for usage') is not an available simplification, because tail gap-fill of money is a hard design requirement when push was down — some form of per-key election is genuinely necessary, which is why the side table must become first-class.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:279",
+          "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "Side-effect the panel should branch on: the SSE cursor is the events rowid, and enrichment UPDATEs an existing rowid, so live stream clients are never notified when usage is filled in — connected UIs show stale token/cost data until a full refetch.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:123",
+          "snippet": "rowid = global stream cursor (SSE id)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "Tail rows bypass the seq-based push guard entirely (seq is null from the tailer), so the whole tail idempotency story rests on event_id determinism — which raises the stakes on the undefined uuid-vs-offset rule (C9) and the reread instability (C10).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:94",
+          "snippet": "uint, monotonic per (source, session_id) — push paths only; null from tailer"
+        }
+      ],
+      "confidence": "low"
+    }
+  ],
+  "assumptions": [
+    "Usage-bearing transcript lines (CC assistant lines, PI message{assistant}) always carry a stable uuid/message-id in current on-disk formats; the design implies this (the dedup keys exist) but never states it, and the offset fallback only stays money-safe if it holds.",
+    "PI session JSONL assistant messages include usage data equivalent to message_end.usage; without this, §12.1's automatic gap-fill cannot restore money figures at all when the extension was down.",
+    "The side index table was intended as a real table (the prose names it); its absence from §5.1 is drafting omission, not a decision to do json_extract scans over payload at enrichment time.",
+    "The §5.3 enrichment UPDATE and any side-table write were intended to ride the §5.2 writer queue's transactions, which is what makes a crash-safe lifecycle achievable without new machinery."
+  ],
+  "refutations": [
+    "CC48 recommended answer, fix (c): elect the tail row only if no push row with usage exists for the same (session_id, model) within ±120s — Refuted as specified: a time-window election is order- and clock-dependent, so the same corpus ingested in a different arrival order (late shim retry, tailer backfill racing a push batch, replay after restore) elects DIFFERENT rows — this breaks the design's own replay-idempotency ethos ('replays and retries are no-ops') and would make the overlap fixture CC48 proposes in (d) inherently flaky. The deterministic alternative: REQUIRE a nat_key for any usage-bearing row (Zod-enforced); a usage-bearing row without one gets usage quarantined — stored, excluded from money, surfaced in the Status counter CC48 already proposes. Same auditability, no clocks, no ±120s magic number. [cites: DESIGN.md:159]",
+    "CC48 recommended answer, fix (b): nat_key precedence 'CC = message.id from transcripts (= push payload id)' — Vacuous for money and misleading about scope: no CC hook event maps to assistant_message or any usage-bearing kind, so there is no CC push row for a transcript assistant message to enrich — CC needs no usage election at all, and the unconditional-guarantee failure CC48 diagnoses is PI-specific. The blanket 'not buildable' verdict should be scoped accordingly: CC money integrity stands on capture topology alone; the PI half is the broken half. (CC nat_keys still matter for tool_end pairing/count hygiene, which §5.3 already pins to call_id.) [cites: DESIGN.md:112]"
+  ],
+  "follow_up_questions": [
+    "How do enrichment UPDATEs propagate to (a) session rollup totals, whose trigger is specified insert-only (DESIGN.md:151), and (b) live SSE clients, whose cursor is the immutable rowid (DESIGN.md:123)? Both deserve their own branch — the second implies connected UIs never see filled-in usage.",
+    "What is the side-index table's lifecycle under retention pruning (ARGUS_RETENTION_DAYS deletes events but keeps session rollups) and under backfill-beyond-window rescans — do dangling index rows block legitimate re-inserts or leak unboundedly?",
+    "When PI money is gap-filled from tail and the session file lacks reported cost, does cost_source flip from 'reported' to 'computed' for those turns, and how is mixed provenance within one session surfaced per G4?",
+    "Which transcript line types per parser are uuid-less (the legitimate offset-fallback domain), and should the Zod layer hard-require ids on usage-bearing kinds so the quarantine rule is enforceable at ingest?"
+  ],
+  "open_unknowns": [
+    "Whether CC assistant transcript lines and PI assistant JSONL messages are guaranteed to carry stable uuids/ids in all current format versions — the design never asserts it, and the money-safety of the offset fallback depends on it.",
+    "Whether PI tail rows carry reported cost (cost.total) or only token counts; the design is silent, and §12.1's money gap-fill plus §7's provenance labeling both hinge on the answer.",
+    "The exact column set, uniqueness constraints, and crash-recovery semantics of the 'side index table' — named at DESIGN.md:161, defined nowhere.",
+    "Whether the enrichment UPSERT was intended to run inside the same §5.2 writer transaction as the original insert batch (the only crash-safe reading), or as a separate later write — the document does not say.",
+    "Whether any line type can legitimately appear in BOTH a parent transcript and a subagent file with usage attached (which would be an intra-tail double-count outside §5.3's push/tail framing) — the design does not address intra-path duplication."
+  ]
+}

@@ -1,0 +1,129 @@
+{
+  "persona": "skeptic",
+  "question_id": "B6",
+  "answer": "No — §12.1 is dishonest as written, and CC48's amendment is itself overclaiming in three places, so the branch cannot close on it. (1) The amendment promises automatic gap-fill for 'lifecycle', but the normative §4.3 mappings produce NO lifecycle kind from either tail path: CC tail yields only assistant_message / tool_start-identities / tool_end-enrichment / user_prompt / custom (DESIGN.md:113) and PI tail only assistant_message / tool_end / model_change / compaction (DESIGN.md:114) — so session_end/agent_end/stop/turn_end, which §6.1's done and idle rules consume (DESIGN.md:172, 171), are NOT file-recovered. (2) 'usage' recovery is established for CC only ('usage attached', DESIGN.md:113); the doc never says PI session files carry usage — PI cost is runtime-reported through the extension (DESIGN.md:186, 65) and the only outage cushion is an in-memory ≤500-event drop-oldest ring buffer (DESIGN.md:66) — so PI money for a real outage is plausibly gone permanently, breaking G4, not merely attention. (3) 'Automatic' is false beyond ARGUS_TAIL_WINDOW_DAYS even for file-resident data: the watch/scan is mtime-gated to 30 days by default (DESIGN.md:72) and §12.8 calls beyond-window backfill 'an explicit maintenance action' (DESIGN.md:286) — the doc's own text says manual. Both offered mitigations also fail: the inferred-attention fallback is scoped '(tail-only fallback)' (DESIGN.md:169), so its post-outage behavior in a hooks deployment is unspecified — possibly NO attention signal at all, which is silent failure, not degradation; and 'Status page shows last-push-event-at' is the live Status view that already exists (DESIGN.md:232) — it evaporates once push resumes, and nothing writes the blind window into stored history, so Timeline permission-wait lanes and turn ticks are silently incomplete forever (DESIGN.md:228) under a section header that promises 'each with mechanism, not hope' (DESIGN.md:277). 'Accepted degradation' is asserted, never argued: the lost signal is the flagship attention-first grouping (DESIGN.md:12) of a product whose tagline is 'Every agent. Every move. Live.' (DESIGN.md:5). UNRESOLVED until §12.1 is rewritten against the actual mapping tables, bounded by the window, with an in-data gap-marker mechanism and a determination on PI usage-from-tail.",
+  "claims": [
+    {
+      "claim": "§12.1's blanket sentence is false as a universal: permission_request and notification exist only as CC hook mappings, no tail mapping produces them, and K2 concedes tail blindness — instances emitted during a collector-down window are permanently lost, not gap-filled.",
+      "evidence": [
+        { "path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual." },
+        { "path_line": "DESIGN.md:112", "snippet": "PermissionRequest→permission_request · Notification→notification" },
+        { "path_line": "DESIGN.md:312", "snippet": "Tail-only deployments cannot see permission-wait directly" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC48's amendment re-overclaims the sentence it amends: 'lifecycle' is NOT tail-recoverable per the normative mappings — CC tail produces only assistant_message, tool_start identities, tool_end enrichment, user_prompt, custom; PI tail produces only assistant_message, tool_end, model_change, compaction. No session_start, session_end, stop, turn_start, turn_end, agent_start, agent_end, subagent_start, or subagent_stop is producible from any tail path.",
+      "evidence": [
+        { "path_line": "DESIGN.md:113", "snippet": "CC transcripts (tail): assistant lines→assistant_message (usage attached; tool_use blocks additionally emit tool_start identities for pairing) · user lines with tool_result→tool_end enrichment · user prompts→user_prompt · queue-operation/mode/permission-mode→custom" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The lifecycle loss is load-bearing, not cosmetic: §6.1's done rule requires session_end/agent_end to have been seen and its idle rule keys on last kind ∈ {stop, turn_end} — none of these kinds exist in tail-recovered data, so a down window degrades idle/done classification too, beyond the attention degradation the recommended answer admits.",
+      "evidence": [
+        { "path_line": "DESIGN.md:172", "snippet": "→ done: session_end/agent_end seen; OR liveness source gone AND silence >5min." },
+        { "path_line": "DESIGN.md:171", "snippet": "ALSO any session whose last kind ∈ {stop, turn_end} and silence >60s" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The amendment's 'usage' category is documented for CC only: CC tail explicitly attaches usage, but the PI tail mapping and the PI parser line union never mention usage; PI cost is defined as runtime-reported via the extension's message_end.usage, and the extension's only outage cushion is an in-memory ≤500-event drop-oldest ring buffer. The doc establishes no file-based recovery path for PI tokens/cost — a down window longer than the buffer (or ending after PI exits) loses PI money data permanently.",
+      "evidence": [
+        { "path_line": "DESIGN.md:113", "snippet": "assistant lines→assistant_message (usage attached" },
+        { "path_line": "DESIGN.md:74", "snippet": "`parsers/pi.ts` (v3 session format: session/model_change/thinking_level_change/message{user|assistant|toolResult|bashExecution|custom|branchSummary|compactionSummary})" },
+        { "path_line": "DESIGN.md:186", "snippet": "PI: trust `usage.cost.total` from the runtime (cost_source=reported)" },
+        { "path_line": "DESIGN.md:65", "snippet": "Per-turn metrics from `message_end.usage`: input/output/cacheRead/cacheWrite tokens + `cost.total` (PI computes cost itself)" },
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "'Automatic, not manual' is contradicted by the design's own §12.8 even for file-resident data: only files with mtime inside ARGUS_TAIL_WINDOW_DAYS (default 30) are watched or scanned, and recovery beyond the window is 'an explicit maintenance action' — i.e., manual by the doc's own words. An outage long enough (or a deck left off long enough) converts gap-fill to manual; the amendment keeps 'automatic' unqualified.",
+      "evidence": [
+        { "path_line": "DESIGN.md:72", "snippet": "only files with mtime within `ARGUS_TAIL_WINDOW_DAYS` (default 30) are watched; an initial full scan ingests history within the same window" },
+        { "path_line": "DESIGN.md:286", "snippet": "backfill beyond window is an explicit maintenance action with progress reporting" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The recommended degradation story ('attention degrades to the inferred heuristic until push resumes') assumes the heuristic runs in hook deployments after an outage, but §6.1 scopes it as a '(tail-only fallback)'. The doc never states it activates when hooks are installed but their events were swallowed; if it does not, a permission-blocked session shows working/idle with no inferred tick after recovery — silent failure, not degradation.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "(tail-only fallback) last entry is an assistant tool_use with no tool_result for ≥5s → needs_you (inferred=true, shown with an \"inferred\" tick)" },
+        { "path_line": "DESIGN.md:312", "snippet": "mitigated by the \"inferred\" visual tick and by recommending the hooks installer" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The offered mitigation (Status page last-push-event-at) is a live-only indicator that already exists in the design — it is not a new concession and it does not mark the blind window in stored data. Once push resumes, historical views are silently incomplete forever: Timeline's permission-wait amber lanes and turn-boundary ticks for the window simply do not exist, with nothing distinguishing 'no waits happened' from 'waits were invisible'. Under §12's own header this is hope, not mechanism.",
+      "evidence": [
+        { "path_line": "DESIGN.md:232", "snippet": "STATUS: ingest health per path (last CC hook, last PI batch, tailer lag, watched-file count)" },
+        { "path_line": "DESIGN.md:228", "snippet": "Timeline: waterfall of tool spans (start→end durations), permission-wait segments rendered as their own amber lane (request→decision delta), turn boundaries ticked." },
+        { "path_line": "DESIGN.md:277", "snippet": "## 12. Failure modes & recovery (each with mechanism, not hope)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "tool_start recovery is asymmetric and degraded, vindicating the question's suspicion: CC tail emits tool_start only as pairing identities carried on the assistant line (one timestamp shared by every tool_use block in that message — spans become approximations with no provenance marker), while PI tail emits NO tool_start at all, so down-window PI tool executions can never pair and render as abandoned or absent in the waterfall.",
+      "evidence": [
+        { "path_line": "DESIGN.md:113", "snippet": "tool_use blocks additionally emit tool_start identities for pairing" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end" },
+        { "path_line": "DESIGN.md:115", "snippet": "unpaired tool_start older than 10min is rendered as abandoned (status=unknown), never blocks anything" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The hook-only/extension-only loss surface is materially larger than the two kinds the question names, and the recommended answer enumerates none of it: PI boot snapshot digests (before_agent_start), turn boundaries (turn_start/turn_end), heartbeat liveness history (no file form unless optional pi-telemetry files exist), CC subagent start/stop boundary events, CC PreCompact compaction markers (no CC-tail compaction producer exists; context-curve annotations for the window are lost), and TaskCompleted events — while tasks files and the CC session registry are rewritten wholesale, so only final states survive the window.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "`before_agent_start` (boot snapshot digest: model, system-prompt sha256+bytes, skill/context-file names+sha256 — names and hashes only, never bodies), `agent_start`, `agent_end`, `turn_start`, `turn_end`" },
+        { "path_line": "DESIGN.md:78", "snippet": "PI: argus-pi heartbeat event every 30s while a session is open; or pi-telemetry instance files if present." },
+        { "path_line": "DESIGN.md:112", "snippet": "SubagentStart/Stop→subagent_start/stop · PreCompact→compaction(phase=pre) · TaskCompleted→task_update" },
+        { "path_line": "DESIGN.md:177", "snippet": "Compactions reset the curve and are annotated." },
+        { "path_line": "DESIGN.md:73", "snippet": "CC rewrites `sessions/<pid>.json` wholesale; PI rewrites tasks" },
+        { "path_line": "DESIGN.md:71", "snippet": "`/host/claude/sessions/*.json` (live registry: pid, status, updatedAt), `/host/claude/tasks/<sessionId>/*.json` (todos)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The overstatement propagates upstream into the architecture claim: §3 sells the paths as 'mutually gap-filling', but they are mutually gap-filling only for the file-resident subset within the watch window; and because tailer, ingest, and derive share one process, 'collector down' means the tailer is down too — all gap-fill is after-the-fact reconstruction, with rewritten-in-place files already collapsed to final state by the time it runs.",
+      "evidence": [
+        { "path_line": "DESIGN.md:54", "snippet": "together they are mutually gap-filling (§12.1)" },
+        { "path_line": "DESIGN.md:46", "snippet": "One container, one process, one DB." },
+        { "path_line": "DESIGN.md:317", "snippet": "Single-container design means tailer + ingest + SSE share one process" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "§4.3 is treated as normative and exhaustive for what each path produces (its own header says 'normative'); kinds absent from a mapping are taken as not produced by that path. The CC parser union's trailing ellipsis (DESIGN.md:74) could hide more line types, but §4.3 routes unmapped CC line types to custom, not to lifecycle or permission kinds.",
+    "'Collector down' means the whole argus container/process (ingest + tailer + derive together), per the one-process design (DESIGN.md:46, 317).",
+    "The PI extension's ring buffer and queue are in-memory only (DESIGN.md:66 'Delivery: in-memory queue') and do not survive PI process exit, so 'retry next tick' stops when the session closes.",
+    "The CC sessions/<pid>.json registry, described as a 'live registry' (DESIGN.md:71), does not retain entries for sessions that started and ended entirely within the down window."
+  ],
+  "refutations": [
+    "Against the amendment's recovery list: 'lifecycle' is not file-recovered. Neither tail mapping produces session_start/session_end/stop/turn_start/turn_end/agent_start/agent_end/subagent_* (DESIGN.md:113, 114) — the amendment substitutes a new overclaim for the old one, and §6.1's done/idle rules consume exactly those kinds (DESIGN.md:172, 171).",
+    "Against the amendment's 'usage' claim: only CC tail is documented as '(usage attached)' (DESIGN.md:113); the PI tail mapping (DESIGN.md:114) and PI parser union (DESIGN.md:74) say nothing about usage, PI cost is runtime-reported via extension push (DESIGN.md:186, 65), and the outage cushion is an in-memory ≤500-event drop-oldest buffer (DESIGN.md:66). For PI, 'files are the durable log' (DESIGN.md:279) is unsubstantiated for money — G4-grade numbers can be silently wrong for the window.",
+    "Against 'automatic': the tailer only watches/scans files with mtime within ARGUS_TAIL_WINDOW_DAYS, default 30 (DESIGN.md:72), and §12.8 makes beyond-window backfill 'an explicit maintenance action' (DESIGN.md:286). The honest wording is 'automatic within the tail window'; outside it, the design's own text says manual.",
+    "Against 'attention degrades to the inferred heuristic until push resumes': §6.1 scopes that heuristic as '(tail-only fallback)' (DESIGN.md:169). The doc never says it runs in a hooks deployment whose permission_request was swallowed during the outage; if it does not, the post-outage state is no signal at all — the exact silent-wait failure class the product exists to eliminate.",
+    "Against 'the Status page shows last-push-event-at per source so the user can see the blind window': that is the already-designed live Status view (DESIGN.md:232), not a new mechanism, and it cannot show a PAST blind window. Nothing in the schema or §12.1 records the gap in data, so Session Detail's permission-wait lanes and turn ticks (DESIGN.md:228) are silently incomplete forever — failing the section's own 'mechanism, not hope' bar (DESIGN.md:277). A real fix is a synthesized per-source gap-marker event row (with window bounds) written at restart; the recommended answer proposes nothing of the kind.",
+    "Against 'accepted degradation': acceptance is asserted, never argued. The lost signal is the flagship attention-first grouping (DESIGN.md:12) of a product tagged 'Every agent. Every move. Live.' (DESIGN.md:5), and K2 frames the heuristic as a tail-only-DEPLOYMENT tradeoff mitigated 'by recommending the hooks installer' (DESIGN.md:312) — an argument that cannot apply to a hooks user suffering a collector outage, who was promised the precise signal and gets neither it nor (per the tail-only scoping) the fallback.",
+    "Against the question's own framing (too narrow): beyond permission_request/notification, the down-window loss also includes PI boot snapshot digests and turn boundaries (DESIGN.md:65 vs 114), heartbeat liveness history (DESIGN.md:78), CC subagent start/stop boundaries and PreCompact markers (DESIGN.md:112 vs 113 — no CC-tail compaction producer, so context-curve annotations vanish, DESIGN.md:177), and TaskCompleted events with task/registry files collapsing to final state on wholesale rewrite (DESIGN.md:71, 73).",
+    "Against 'gap-fill covers tools': PI tail produces no tool_start whatsoever (DESIGN.md:114), so recovered PI tool executions can never pair (DESIGN.md:115) and their spans cannot be drawn; CC tail tool_starts are assistant-line identities sharing one timestamp across parallel tool_use blocks (DESIGN.md:113), so recovered durations are approximations carrying no provenance marker — the design labels provenance on every dollar (DESIGN.md:15 'provenance label (reported/computed) on every dollar figure') but nothing equivalent on recovered timing.",
+    "Against closing the branch: the recommended answer's verdict ('Partially overstated — confirmed') is directionally right but its replacement text is wrong in its recovery taxonomy (lifecycle, PI usage), wrong in its 'automatic' scope (window-bounded), unspecified in its degradation behavior (tail-only fallback ambiguity), and mitigation-free for the permanent historical record. As drafted it would launder the original overclaim into a more detailed overclaim."
+  ],
+  "follow_up_questions": [
+    "Does the '(tail-only fallback)' inferred-needs_you rule (DESIGN.md:169) evaluate whenever tail data is the freshest evidence for a session — including hooks-installed deployments recovering from a collector outage — or only when no push integration is installed? §6.1 must say which.",
+    "Do PI v3 session JSONL assistant/toolResult lines carry usage/cost fields that parsers/pi.ts could attach, mirroring CC's '(usage attached)' (DESIGN.md:113)? If yes, document it in §4.3; if no, add a K-list entry that PI money data is unrecoverable for any outage exceeding the 500-event ring buffer (DESIGN.md:66).",
+    "Will §12.1 commit to a synthesized per-source gap-marker event (e.g., kind=custom, payload {from_ts, to_ts, reason: 'collector_down'}) written at restart from last-row-before/first-row-after, so Fleet, Timeline, and Usage can render historical blind windows instead of silently omitting them?",
+    "When an outage exceeds ARGUS_TAIL_WINDOW_DAYS, does restart detection auto-widen the scan to cover the gap, or is the user expected to know to run the manual backfill action (DESIGN.md:286)? If manual, §12.1's 'automatic' must carry the window qualifier.",
+    "Does the CC transcript line union's trailing '…' (DESIGN.md:74) include any compact-boundary or permission-related line type that could back tail-side producers for compaction or permission events, or are those confirmed hook-only for CC?"
+  ],
+  "open_unknowns": [
+    "Whether PI v3 session files actually contain per-message usage/cost — the doc is silent (DESIGN.md:74, 114); this decides whether the PI money-loss refutation is a doc bug or a product bug.",
+    "Whether CC transcripts contain any line type from which permission prompts/decisions could be reconstructed post-hoc; the documented union (DESIGN.md:74) lists none, but its ellipsis leaves residual uncertainty.",
+    "Whether the CC sessions/<pid>.json 'live registry' (DESIGN.md:71) retains ended-session entries long enough for the tailer to recover liveness lineage of sessions born and dead inside the window.",
+    "How closely the CC assistant-line timestamp approximates the true PreToolUse moment for tail-recovered tool_start identities (DESIGN.md:113) — determines whether recovered Timeline spans are usable approximations or misleading.",
+    "Whether the PI extension attempts a final flush of its ring buffer at session_shutdown before process exit (DESIGN.md:66 specifies only 'retry next tick'); if not, even sub-500-event gaps at end-of-session are lost despite the buffer."
+  ]
+}

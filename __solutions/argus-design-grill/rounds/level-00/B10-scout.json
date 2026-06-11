@@ -1,0 +1,172 @@
+{
+  "persona": "scout",
+  "question_id": "B10",
+  "answer": "No — identity/attribution is fully specified at the SCHEMA layer and on exactly one capture path, and unspecified everywhere else. WHAT IS IN THE TEXT — (a) the envelope declares the complete identity field set with semantics: event_id (87), source (89), source_app as 'leaf dir of cwd — display grouping key' (90), session_id 'runtime session uuid' (91), agent_id/parent_agent_id (92–93), seq 'push paths only; null from tailer' (94), cwd 'absolute project path' (101), ingest_path (104); (b) storage mirrors it: sessions keyed by session_id with source/source_app/cwd/transcript_path/pid (132–133), agents keyed (agent_id, session_id) with type/name/parent_agent_id (141–143); (c) dedup identity rules are exact: UNIQUE(source, session_id, seq) for push (159), sha1(source ∥ session_id ∥ file_line_uuid-or-offset) for tail (160), overlap keys (session_id, message uuid/responseId) and (session_id, call_id) (161); (d) cross-path field FUSION is specified at policy level — COALESCE upsert, never overwrite non-null with null (151); (e) CC push derivation is fully stated — the document's only 'Identity:' bullet (60): hook stdin carries session_id/transcript_path/cwd plus optional agent_id/agent_type, shim hoists source_app = leaf(cwd); (f) exactly two tail attribution rules exist: subagent agent_id from meta.json (113, in §4.3 not §3.3) and task→session via the path /host/claude/tasks/<sessionId>/ (71). WHAT IS GENUINELY ABSENT — (1) tail envelope identity derivation: §3.3 specifies watch roots, polling, offsets, parsers, then says the tailer 'emits the SAME canonical envelopes' (75) without ever stating where session_id, cwd, or source_app come from for either CC or PI files; sharper: the §5.3 dedup machine CONSUMES session_id in every key (160, 161), so the document's idempotency guarantees rest on an input whose derivation is never written; (2) PI push identity: §3.2 specifies seq (67) and the envelope-batch wire shape (197) but has no Identity bullet — which PI API supplies session_id/cwd is unstated; (3) git_branch exists only as a column (137) and a UI header field (226); no capture path provides it — the hook stdin list (60) lacks any branch field; (4) title has its raw ingredient named (ai-title in the cc.ts parser union, 74) but ai-title appears in no §4.3 mapping (113 omits it) and no rule writes sessions.title; (5) session8 occurs exactly once in the document (224), undefined — no 'first 8 chars' rule exists anywhere; (6) bonus gap the premise missed: CC liveness is keyed by pid (<pid>.json registry, 71, 78) and the status machine consumes 'registry pid fresh <10s' (171), but no rule joins a pid file to a session_id row. The premise's four items verify with two precision nuances (agent_id-from-meta.json and tasks/<sessionId> ARE stated tail attributions; the 'lossy slug' mechanics are external knowledge — the text never mentions slugs, it is simply silent on tail-side cwd). CC48's §4 identity table is the right fix shape, but it is almost entirely NEW normative text: filename-stem + line-sessionId cross-check, PI header id, leaf(header cwd), setSessionName, and session8=first-8 appear nowhere in the document ('setSessionName' has zero occurrences); only its 'push carries fields explicitly' leg exists today, and only for CC (60) — PI push (67, 197) names no identity source. Stakes are concrete: source_app is the display grouping key (90), Fleet cards render source_app + session8 (224), Live Tail stripes hash app+session identity (225), and the Tree view walks agent_id/parent_agent_id (229) — every attribution surface in §9 depends on derivations the text does not contain.",
+  "claims": [
+    {
+      "claim": "The envelope schema fully declares the identity field set with per-field semantics — source_app (with derivation 'leaf dir of cwd' and role 'display grouping key'), session_id, agent_id, parent_agent_id, seq (explicitly 'null from tailer'), cwd, ingest_path — so the WHAT of identity is specified; only the per-path HOW is at issue.",
+      "evidence": [
+        { "path_line": "DESIGN.md:90", "snippet": "\"source_app\": \"project name (leaf dir of cwd) — display grouping key\"," },
+        { "path_line": "DESIGN.md:91", "snippet": "\"session_id\": \"runtime session uuid\"," },
+        { "path_line": "DESIGN.md:92", "snippet": "\"agent_id\": \"subagent id | null (main thread)\"," },
+        { "path_line": "DESIGN.md:93", "snippet": "\"parent_agent_id\": \"for nested subagents | null\"," },
+        { "path_line": "DESIGN.md:94", "snippet": "\"seq\": \"uint, monotonic per (source, session_id) — push paths only; null from tailer\"," },
+        { "path_line": "DESIGN.md:101", "snippet": "\"cwd\": \"absolute project path\"," },
+        { "path_line": "DESIGN.md:104", "snippet": "\"ingest_path\": \"hook | ext | tail\"" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC push is the one capture path whose identity derivation is fully specified, via the document's ONLY 'Identity:' bullet: hook stdin supplies session_id, transcript_path, cwd, optional agent_id/agent_type, and the shim computes source_app = leaf dir of cwd — 'Identity:' appears nowhere else in the document (sole grep hit: line 60).",
+      "evidence": [
+        { "path_line": "DESIGN.md:60", "snippet": "- Identity: hook stdin carries `session_id`, `transcript_path`, `cwd`, `hook_event_name`, optional `agent_id`/`agent_type` (subagent context)" },
+        { "path_line": "DESIGN.md:60", "snippet": "The shim forwards stdin verbatim as `payload` and hoists only `source_app` (= leaf dir name of `cwd`) and `ts`." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "PI push identity is only partially specified: §3.2 defines seq stamping and the wire shape (batches of full envelopes), which obligates the extension to populate session_id/cwd/source_app — but no sentence states which PI API or context object supplies them; §3.2 has no Identity bullet parallel to §3.1's.",
+      "evidence": [
+        { "path_line": "DESIGN.md:67", "snippet": "- Seq: the extension stamps a monotonic per-session `seq` (uint, starts 1) enabling idempotent ingest and gap detection." },
+        { "path_line": "DESIGN.md:197", "snippet": "POST /api/ingest/pi      extension batch: { events: [envelope, …] }" },
+        { "path_line": "DESIGN.md:65", "snippet": "- Subscriptions: `session_start`, `session_shutdown`, `before_agent_start`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Premise item 1 verifies: §3.3 specifies watch roots, polling, incremental read state, and parser unions, then asserts the tailer 'emits the SAME canonical envelopes as push paths' — but never states how session_id, cwd, or source_app are derived from a watched file, for either CC or PI transcripts.",
+      "evidence": [
+        { "path_line": "DESIGN.md:75", "snippet": "- The tailer emits the SAME canonical envelopes as push paths, marked `ingest_path: \"tail\"`. Dedup against push copies via §5.3 identity rules." },
+        { "path_line": "DESIGN.md:71", "snippet": "Watch roots (env-configured, RO mounts): `/host/claude/projects/**\\*.jsonl` (+ per-session `subagents/agent-*.jsonl`, `agent-*.meta.json`)" },
+        { "path_line": "DESIGN.md:74", "snippet": "- Parsers: `parsers/cc.ts` (transcript line union: user/assistant/attachment/ai-title/mode/permission-mode/queue-operation/file-history-snapshot/…" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The gap is load-bearing, not cosmetic: every §5.3 identity key CONSUMES session_id — the deterministic tail event_id formula, and both overlap-dedup keys — so the document's idempotency and money-figure-integrity guarantees (12.5, K3) rest on an input whose tail-side derivation is never written; K5 additionally concedes PI tail rows 'rely on event_id determinism', tightening the dependency.",
+      "evidence": [
+        { "path_line": "DESIGN.md:160", "snippet": "- Tail events get deterministic `event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)` → re-scans never duplicate." },
+        { "path_line": "DESIGN.md:161", "snippet": "assistant messages by (session_id, message uuid/responseId), tool ends by (session_id, call_id)" },
+        { "path_line": "DESIGN.md:315", "snippet": "PI tail rows have seq=null and rely on event_id determinism" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Exactly two tail-side attribution rules DO exist in the text, both narrower than session identity: subagent agent_id comes from meta.json (stated in §4.3's mapping list, not §3.3), and task→session attribution is visibly path-derived via a sessionId-named directory — these are the only places tail identity derivation surfaces.",
+      "evidence": [
+        { "path_line": "DESIGN.md:113", "snippet": "sidechain/subagent files→same kinds with agent_id from meta.json." },
+        { "path_line": "DESIGN.md:71", "snippet": "`/host/claude/tasks/<sessionId>/*.json` (todos)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Subagent attribution beyond agent_id is unspecified: the agents table requires type, name, and parent_agent_id, but the meta.json rule names only agent_id, the hook stdin list carries only agent_id/agent_type with no parent field, and nothing states how nesting (parent_agent_id, 'for nested subagents') is discovered on any path — yet the Tree view walks exactly that linkage.",
+      "evidence": [
+        { "path_line": "DESIGN.md:141", "snippet": "agents(  agent_id TEXT, session_id TEXT, type TEXT, name TEXT, parent_agent_id TEXT," },
+        { "path_line": "DESIGN.md:60", "snippet": "optional `agent_id`/`agent_type` (subagent context)" },
+        { "path_line": "DESIGN.md:93", "snippet": "\"parent_agent_id\": \"for nested subagents | null\"," },
+        { "path_line": "DESIGN.md:229", "snippet": "- Tree: agent hierarchy (main → subagents via agent_id/parent_agent_id) using vendored agent-prism TreeView" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Premise item 2 verifies in its document-supported form: the envelope demands cwd as 'absolute project path' and source_app as leaf(cwd), a derivation stated only for the CC hook path; for tail ingestion no cwd source exists, and the document never discusses project-directory naming at all ('slug' has zero occurrences) — so whether the watched directory structure can reconstruct cwd is unaddressed rather than answered.",
+      "evidence": [
+        { "path_line": "DESIGN.md:101", "snippet": "\"cwd\": \"absolute project path\"," },
+        { "path_line": "DESIGN.md:90", "snippet": "leaf dir of cwd" },
+        { "path_line": "DESIGN.md:60", "snippet": "hoists only `source_app` (= leaf dir name of `cwd`)" },
+        { "path_line": "DESIGN.md:71", "snippet": "`/host/claude/projects/**\\*.jsonl`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Premise item 3a verifies for git_branch: it exists as a sessions column and as a Session-Detail header field ('branch'), and the kind enum even reserves branch_nav — but no capture path provides a branch value: the CC hook identity list (60) contains no branch field, no §4.3 mapping emits one, and no PI subscription (65) mentions it.",
+      "evidence": [
+        { "path_line": "DESIGN.md:137", "snippet": "         title TEXT, git_branch TEXT," },
+        { "path_line": "DESIGN.md:226", "snippet": "- SESSION DETAIL: header (status, app, cwd, branch, model history, context gauge" },
+        { "path_line": "DESIGN.md:109", "snippet": "branch_nav" },
+        { "path_line": "DESIGN.md:60", "snippet": "hook stdin carries `session_id`, `transcript_path`, `cwd`, `hook_event_name`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Premise item 3b verifies for title, with a nuance: the raw ingredient IS named — 'ai-title' sits in the cc.ts transcript line union — but the wiring is absent twice over: §4.3's CC-tail mapping list does not mention ai-title (so even its event kind is undefined), and no rule anywhere writes sessions.title; PI has no title source at all ('setSessionName' has zero occurrences in the document).",
+      "evidence": [
+        { "path_line": "DESIGN.md:74", "snippet": "transcript line union: user/assistant/attachment/ai-title/mode/permission-mode/queue-operation/file-history-snapshot" },
+        { "path_line": "DESIGN.md:113", "snippet": "user prompts→user_prompt · queue-operation/mode/permission-mode→custom" },
+        { "path_line": "DESIGN.md:137", "snippet": "         title TEXT, git_branch TEXT," }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Premise item 4 verifies: 'session8' occurs exactly once in the document, as a Fleet-card display token, with no definition anywhere (no 'first 8 chars' or equivalent rule exists); the same card's resume affordance needs the FULL session id, confirming session8 is a display abbreviation whose derivation and disambiguation rules are unwritten.",
+      "evidence": [
+        { "path_line": "DESIGN.md:224", "snippet": "source badge (CC=ember, PI=violet) · source_app + session8 in mono" },
+        { "path_line": "DESIGN.md:224", "snippet": "\"copy resume command\" (`claude --resume <id>` / `pi` equivalent) on hover" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "An identity gap the premise omits: CC liveness is keyed by pid — the registry is <pid>.json with fields 'pid, status, updatedAt' — and both the sessions table (pid column) and the status machine ('registry pid fresh <10s') consume it, yet no rule states how a pid file is joined to a session_id; the alive/idle/done derivation for CC sessions therefore depends on an unspecified pid↔session linkage.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "- CC: `~\\.claude\\sessions\\<pid>.json` registry (poll 2s): presence + `updatedAt` freshness = alive." },
+        { "path_line": "DESIGN.md:71", "snippet": "`/host/claude/sessions/*.json` (live registry: pid, status, updatedAt)" },
+        { "path_line": "DESIGN.md:133", "snippet": "         transcript_path TEXT, pid INT, started_at TEXT, last_event_at TEXT, ended_at TEXT," },
+        { "path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Cross-path identity FUSION is specified even though derivation is not: the sessions upsert is COALESCE-based (never overwrite non-null with null), which defines how hook/ext/tail copies of identity fields merge once rows share a session_id — so the unspecified part is strictly upstream (key derivation), and a tail-vs-push disagreement on a field value (e.g. source_app) is governed only by arrival order under COALESCE.",
+      "evidence": [
+        { "path_line": "DESIGN.md:151", "snippet": "- Sessions upsert policy: COALESCE-based — never overwrite non-null with null (disler PI pattern)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The stakes are concentrated in §9: every attribution surface consumes the unspecified derivations — Fleet cards render source_app + session8, Live Tail draws deterministic-hash identity stripes from app and session, filter chips serve distinct apps/sessions, and source_app is by definition the 'display grouping key' — so a tail-derived source_app that differs from push-derived leaf(cwd) for the same session would split grouping and recolor identity stripes across ingest paths.",
+      "evidence": [
+        { "path_line": "DESIGN.md:224", "snippet": "source_app + session8 in mono" },
+        { "path_line": "DESIGN.md:225", "snippet": "dual identity stripes (3px app-color + 1.5px session-color, deterministic hash palettes)" },
+        { "path_line": "DESIGN.md:209", "snippet": "GET  /api/filters        distinct apps/sessions/kinds for filter chips" },
+        { "path_line": "DESIGN.md:90", "snippet": "\"source_app\": \"project name (leaf dir of cwd) — display grouping key\"," }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "The document's normative derivation statements are taken to be the 'Identity:' bullet (DESIGN.md:60), the §4.3 mappings (DESIGN.md:112–115), and §5.3 (DESIGN.md:158–161); §4.1's quoted field comments (e.g. 'leaf dir of cwd', DESIGN.md:90) are read as schema documentation that names a derivation without binding it to a path.",
+    "That CC's project directories encode cwd lossily (premise's 'lossy slugs') and that PI session headers carry id/cwd (CC48's table) are facts about CC/PI internals outside this document; this answer treats them as unverifiable here and reports only the document's silence.",
+    "session8 is read as an abbreviation of session_id solely from its juxtaposition with source_app in the Fleet card identity slot (DESIGN.md:224); the text never expands it.",
+    "CC48's 'push carries fields explicitly' is mapped to DESIGN.md:60 (CC hook stdin) and DESIGN.md:197 (PI envelope batch wire shape) as the only candidate anchors in the text."
+  ],
+  "refutations": [
+    "Premise overbreadth: 'tail envelope identity derivation never stated' is correct for session_id/cwd/source_app but not absolute — two tail attribution rules ARE stated: subagent agent_id 'from meta.json' (DESIGN.md:113, located in §4.3 rather than §3.3) and task→session via the sessionId-named directory `/host/claude/tasks/<sessionId>/*.json` (DESIGN.md:71).",
+    "Premise framing: 'cwd vs lossy slugs' imports external knowledge — the document never mentions slugs or project-dir encoding (zero occurrences); what the text supports is narrower and stronger: cwd is required ('absolute project path', DESIGN.md:101), its source is stated only for CC push (DESIGN.md:60), and tail-side cwd has no stated source at all.",
+    "CC48 overstatement: the proposed §4 identity table is presented as 'map what identity facts ARE in the text', but its core cells are NEW normative content — filename-stem session_id with line-sessionId cross-check, PI header id, leaf(header cwd), setSessionName, and session8=first-8-chars appear nowhere in the document ('setSessionName' and any 8-char rule: zero occurrences); the table is a sound fix proposal, not a description of existing text.",
+    "CC48 precision: 'push carries fields explicitly' holds fully only for CC — §3.1 has the document's sole Identity bullet (DESIGN.md:60); for PI, §3.2 specifies seq (DESIGN.md:67) and that batches contain envelopes (DESIGN.md:197) but never names the source of session_id/cwd, so the PI column of the table is doubly new (neither derivation nor source exists today).",
+    "Premise nuance on title: 'population absent' is true of the wiring but not the raw material — the cc.ts parser union already names an 'ai-title' line type (DESIGN.md:74); the absence is that §4.3 maps ai-title to nothing (DESIGN.md:113 omits it) and no rule connects it to sessions.title (DESIGN.md:137)."
+  ],
+  "follow_up_questions": [
+    "Where does the identity table live normatively — §4 per CC48 — and does it supersede §3.1's Identity bullet (DESIGN.md:60) and the §4.3 mappings (DESIGN.md:112) as the single source of truth for every envelope identity field × {hook, ext, tail}?",
+    "For CC tail: is session_id taken from the transcript filename stem, from per-line sessionId fields, or both with cross-check — and on mismatch, which wins and is a counter surfaced alongside parser_malformed_lines (DESIGN.md:73)?",
+    "For tail-side cwd/source_app: derived from in-file fields or reconstructed from the project directory name (DESIGN.md:71) — and if directory-derived, what guarantees equality with push-side leaf(cwd) (DESIGN.md:60, 90) so the display grouping key cannot split across ingest paths?",
+    "git_branch (DESIGN.md:137): captured once at session start or refreshed on change — what is the reserved branch_nav kind (DESIGN.md:109) for, and which capture path supplies branch given hook stdin (DESIGN.md:60) lacks it?",
+    "title (DESIGN.md:137): confirm ai-title (DESIGN.md:74) → sessions.title for CC including its §4.3 kind mapping, define the PI-side source (CC48 proposes setSessionName — currently absent from the document), and state how COALESCE (DESIGN.md:151) arbitrates when both paths write it.",
+    "session8 (DESIGN.md:224): define the derivation (first 8 chars of session_id?), the collision/disambiguation rule on a fleet with many sessions, and confirm the full id remains card-accessible for `claude --resume <id>`.",
+    "pid↔session join (DESIGN.md:71, 78, 133): which field in the <pid>.json registry (or which cross-file rule) binds a pid to a session_id so the status machine's 'registry pid fresh' input (DESIGN.md:171) attaches liveness to the right session row?",
+    "agents table population (DESIGN.md:141): per path, what supplies type, name, and parent_agent_id — the meta.json schema (DESIGN.md:113), hook agent_type (DESIGN.md:60), and PI agent_start/agent_end payloads (DESIGN.md:65)?"
+  ],
+  "open_unknowns": [
+    "How the tailer derives session_id for CC transcript JSONL files — stated nowhere in §3.3 (DESIGN.md:70–76); the deterministic event_id formula (DESIGN.md:160) consumes it as an input.",
+    "How the tailer derives session_id and source_app for PI session files — the pi.ts union names a 'session' line type (DESIGN.md:74) but no identity-extraction rule exists.",
+    "The source of tail-side cwd (DESIGN.md:101) and whether it can equal push-side cwd for the same session — the document is silent on project-directory naming entirely.",
+    "session8's derivation and uniqueness contract (DESIGN.md:224) — sole occurrence, no definition.",
+    "Any capture mechanism for git_branch (DESIGN.md:137) — no hook field, no parser mapping, no subscription mentions branch; mid-session branch-change semantics likewise undefined.",
+    "The kind mapping for ai-title lines (absent from DESIGN.md:113) and the write rule from ai-title (DESIGN.md:74) to sessions.title (DESIGN.md:137); any PI title source.",
+    "The pid↔session_id linkage for CC liveness (DESIGN.md:71, 78, 133, 171) — which file or field provides the join.",
+    "meta.json's schema beyond agent_id (DESIGN.md:113): whether it carries type/name/parent_agent_id for the agents table (DESIGN.md:141) and nested-subagent attribution (DESIGN.md:93).",
+    "Whether the PI extension stamps agent_id/parent_agent_id for PI subagents — §3.2 subscribes to agent_start/agent_end (DESIGN.md:65) but states no identity fields for them.",
+    "What 'install ids' in the meta table are (DESIGN.md:149) and how they relate to the Status view's integration-install attribution 'detected via meta + last-seen' (DESIGN.md:232)."
+  ]
+}

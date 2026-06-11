@@ -1,0 +1,293 @@
+{
+  "valid_claims": [
+    {
+      "claim": "Push-path idempotency is fully specified and buildable: a partial unique index on (source, session_id, seq) with INSERT OR IGNORE, and event_id UNIQUE as a second guard.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:159",
+          "snippet": "Push events: `UNIQUE(source, session_id, seq)` → `INSERT OR IGNORE`; replays and retries are no-ops. `event_id` UNIQUE as second guard."
+        },
+        {
+          "path_line": "DESIGN.md:131",
+          "snippet": "UNIQUE(source, session_id, seq) WHERE seq IS NOT NULL"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tail idempotency gives a deterministic event_id formula, but the selection rule between 'file_line_uuid' and 'offset' is never defined, and offset-based ids are not reconciled with the whole-file reread path on identity mismatch (rewritten files can shift offsets and mint new ids).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:160",
+          "snippet": "Tail events get deterministic `event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)` → re-scans never duplicate."
+        },
+        {
+          "path_line": "DESIGN.md:73",
+          "snippet": "Incremental read state: per-file `(path, size, mtime, first1k_sha256)` stored in `tail_state`; on change, read from stored byte offset; on identity mismatch (rotation/rewrite — CC rewrites `sessions/<pid>.json` wholesale; PI rewrites tasks), reread whole file."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Cross-path enrichment dedup names its keys but depends on a 'side index table' that is absent from the §5.1 DDL (events, sessions, agents, tasks, model_pricing, tail_state, meta are the only tables) — its schema and lifecycle are undefined.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:161",
+          "snippet": "via UPSERT on those keys held in a side index table"
+        },
+        {
+          "path_line": "DESIGN.md:121",
+          "snippet": "Tables (DDL sketch; raw JSON + hoisted columns; `json_extract` for everything else)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The 'money never double-counts' guarantee is asserted as an outcome but its enforcement is unspecified when the shared key is missing: K5 concedes the PI enrichment key can change across versions, and no mechanism states how cost queries exclude usage-bearing duplicate rows that failed key-matching.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:161",
+          "snippet": "tokens/cost are computed ONLY from enrichment-deduped rows, so money/usage figures never double-count"
+        },
+        {
+          "path_line": "DESIGN.md:315",
+          "snippet": "PI push+tail enrichment matching uses responseId/message-id which PI could change across versions (data_version armor applies)"
+        },
+        {
+          "path_line": "DESIGN.md:313",
+          "snippet": "K3: Cross-path dedup (§5.3) guarantees money-figure integrity but allows occasional double-listing of the same MOMENT as two event rows (push + tail) when no shared key exists"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The session status machine core is concretely buildable: five states, numeric thresholds, dual evaluation triggers (insert + 5s sweep), and an explicit tie-priority order with attention_since sorting.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:168",
+          "snippet": "States: `needs_you | working | idle | done | error`. Inputs: events, CC registry liveness, PI heartbeat. Evaluated on every event insert + 5s timer sweep."
+        },
+        {
+          "path_line": "DESIGN.md:174",
+          "snippet": "Priority on ties: needs_you > error > working > idle > done. `attention_since` records entry into needs_you (fleet sorts by it; oldest wait first)."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "permission_decision is load-bearing (the only non-tool_end clearer of needs_you) yet has no producer anywhere in the §4.3 normative mappings — CC hooks map PermissionRequest only, CC tail and PI map nothing to it — so a denied/never-decided permission keeps needs_you true, and the priority rule makes it outrank done indefinitely.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "permission_request with no matching permission_decision/tool_end for the same call_id yet"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PermissionRequest→permission_request · Notification→notification · Stop→stop"
+        },
+        {
+          "path_line": "DESIGN.md:174",
+          "snippet": "Priority on ties: needs_you > error > working > idle > done."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "As written, PI sessions with the extension installed cannot reach idle: the extension emits a heartbeat event every 30s, working triggers on 'any event in the last 60s', and idle requires 'no events for >60s' — the exclusion of heartbeat rows from these predicates that would make idle reachable is nowhere stated.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:78",
+          "snippet": "PI: argus-pi heartbeat event every 30s while a session is open; or pi-telemetry instance files if present."
+        },
+        {
+          "path_line": "DESIGN.md:170",
+          "snippet": "working: any event in the last 60s and not needs_you"
+        },
+        {
+          "path_line": "DESIGN.md:171",
+          "snippet": "idle: alive (registry pid fresh <10s / heartbeat fresh <60s) but no events for >60s"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The error state's inputs are underdefined: 'successful event' (the un-stick condition) is never defined, and 'terminal API-error event' has no producer in any §4.3 mapping (CC failures map to tool_end(status=error), not an error-kind or terminal event).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:173",
+          "snippet": "error: tool_end(status=error) burst (≥3 in 60s) or terminal API-error event; error is sticky until any later successful event"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PostToolUse→tool_end(status=ok) · PostToolUseFailure→tool_end(status=error)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Clock-skew handling is a specified mechanism, not an assertion: stream ordering uses server rowid, display uses ts, and last_event_at uses max(received_at) so emitter clocks cannot wedge status derivation — though §6.1's silence windows themselves do not name which timestamp they use.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:284",
+          "snippet": "ordering uses server rowid (arrival) for the stream and `ts` for display; sessions' `last_event_at` uses max(received_at) — skewed emitter clocks cannot wedge status derivation"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The cost split is concrete and buildable: PI costs trusted as reported from the runtime, CC costs computed from tokens × model_pricing, with per-figure provenance labels mandated by G4.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "PI: trust `usage.cost.total` from the runtime (cost_source=reported). CC: compute from usage tokens × `model_pricing` (cost_source=computed)."
+        },
+        {
+          "path_line": "DESIGN.md:15",
+          "snippet": "cache-class-correct pricing, ccusage-parity 5h-block math, provenance label (reported/computed) on every dollar figure"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "5h-block math is only partially self-contained: the doc states the floor-to-hour-of-first-activity rule, then delegates the remaining algorithm (block continuation, gap/reset rules) to 'ccusage's published semantics' — an external, unversioned reference — with a $0.01 parity fixture as the de facto contract.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "blocks are 5-hour windows floored to the start of the hour of first activity, matching ccusage's published semantics"
+        },
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "model_pricing is keyed by 'pattern' but no matching algorithm is defined (glob vs substring, precedence among overlapping patterns, unknown-model fallback) — an undefined input to the cost engine that G4 stakes correctness on.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:146",
+          "snippet": "model_pricing(pattern TEXT PRIMARY KEY, in_per_mtok REAL, out_per_mtok REAL,"
+        },
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "CC: compute from usage tokens × `model_pricing` (cost_source=computed)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "/api/blocks promises burn rate and projection outputs but the doc nowhere specifies their computation (extrapolation window or method).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:207",
+          "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tailer polling is concretely specified with rationale: chokidar usePolling with exact intervals declared a correctness requirement on Docker Desktop mounts, plus a 30-day watch/scan window.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:72",
+          "snippet": "chokidar with `usePolling: true, interval: 400, binaryInterval: 1200` — inotify does NOT propagate reliably across Docker Desktop bind mounts; polling is a correctness requirement, not a preference."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tailer incremental-read state is concrete (per-file path/size/mtime/first-1k-sha tuple matching the tail_state DDL), but the exact 'identity mismatch' predicate (which field combination — size shrink? head_sha change? — triggers a full reread) is not spelled out.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:73",
+          "snippet": "per-file `(path, size, mtime, first1k_sha256)` stored in `tail_state`"
+        },
+        {
+          "path_line": "DESIGN.md:148",
+          "snippet": "tail_state(path TEXT PRIMARY KEY, byte_offset INT, size INT, mtime INT, head_sha TEXT);"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "SSE resume for event rows is a complete, buildable contract: cursor = events.rowid (declared in DDL as the global stream cursor), Last-Event-ID and ?since resume, 15s heartbeat comment, and /api/snapshot returning max rowid for bootstrap.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:200",
+          "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"
+        },
+        {
+          "path_line": "DESIGN.md:123",
+          "snippet": "rowid = global stream cursor (SSE id)"
+        },
+        {
+          "path_line": "DESIGN.md:202",
+          "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The argus.session SSE named event has no cursor/replay semantics: session status transitions originate from the 5s timer sweep and are not events-table rows, so rowid-based Last-Event-ID resume cannot replay missed session updates, and the doc never states how a resuming client recovers them; prune-invalidated cursors are likewise unaddressed.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:199",
+          "snippet": "SSE: named events (event: argus.event / argus.session / argus.hello),"
+        },
+        {
+          "path_line": "DESIGN.md:168",
+          "snippet": "Evaluated on every event insert + 5s timer sweep"
+        },
+        {
+          "path_line": "DESIGN.md:153",
+          "snippet": "`ARGUS_RETENTION_DAYS` env + \"Prune now\" maintenance endpoint delete events older than N days but keep session rollup rows forever"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The write path is concrete: single serialized writer queue, Zod validation, transaction flushes of ≤200 events or 50ms, numeric backpressure threshold returning 503 Retry-After: 1, with session totals recomputed inside the same insert transaction.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "queue flushes in transactions of ≤200 events or 50ms. Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`"
+        },
+        {
+          "path_line": "DESIGN.md:151",
+          "snippet": "totals are recomputed incrementally on event insert inside the same transaction"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "'Tailer pauses and resumes' under backpressure is asserted without an interface: the doc never says whether the in-process tailer submits via HTTP ingest (receiving the 503) or enqueues directly, nor what signal triggers pause/resume.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "tailer pauses and resumes — it can always catch up later from files"
+        },
+        {
+          "path_line": "DESIGN.md:75",
+          "snippet": "The tailer emits the SAME canonical envelopes as push paths, marked `ingest_path: \"tail\"`."
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "§12.1's 'gap-fill is automatic' overstates the mechanism: tailer recovery only covers data present in files, and K2 concedes tail cannot see permission-wait — so hook-only kinds (permission_request, notification) emitted during a collector-down window are permanently lost.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:279",
+          "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual"
+        },
+        {
+          "path_line": "DESIGN.md:312",
+          "snippet": "K2: Tail-only deployments cannot see permission-wait directly; the 5s-inferred needs_you heuristic has false positives (long-running tools)"
+        }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "dropped": []
+}

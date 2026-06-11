@@ -1,0 +1,199 @@
+{
+  "persona": "architect",
+  "question_id": "B6",
+  "answer": "Partially overstated — confirmed, and I accept the amendment, with two sharpenings. The record should show this is a wording-scope defect, not a concealed hole: the design knowingly bought exactly this degradation and concedes it at K2; §12.1's sentence simply claims more than its own mechanism delivers. WHY it is built this way: recovery was delegated to the agents' own files because they are the only log that survives a collector outage with zero operator action, and the alternative — a CC shim that spools or retries — is forbidden by the shim's own safety contract (never writes files, swallow all errors, exit 0), which exists to honor G3's 'never harm the observed'. Emitter harmlessness was deliberately priced above emitter durability. The trade is precise: everything file-resident self-heals automatically, even across a full container outage (tail offsets persist in tail_state; tail re-emits canonical envelopes; usage rides on assistant lines, so the G4 money figures recover); everything that exists only as a hook stdin moment (permission_request, notification — notification_type lives only in hook stdin) has no durable home and dies with the window. Sharpening 1: the loss is CC-specific in the permanent sense — the PI extension carries a ≤500-event in-memory ring buffer with retry, so short outages lose nothing on the PI side; the unbuffered path is the stateless CC shim. Sharpening 2: 'degrades to the inferred heuristic' holds only for permission-wait — the tail fallback keys on assistant tool_use with no tool_result, which approximates a pending permission; notification-driven attention (idle_prompt, elicitation_dialog) has no heuristic analogue and is simply absent until push resumes, and the amendment should name that asymmetry. The Status surface the amendment asks for already exists in the design (healthz ingest.lastCcAt/lastPiAt; Status view last-CC-hook / last-PI-batch), so the fix is to scope §12.1's sentence to file-resident kinds, cross-reference the Status blind-window surface and K2, and apply the same scoping to §3's 'mutually gap-filling' framing, which inherits the overstatement.",
+  "claims": [
+    {
+      "claim": "§12.1 asserts unqualified automatic recovery — the tailer closes 'the PUSH gap' with files as the durable log, with no scoping to file-resident kinds.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:279",
+          "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The normative tail mappings produce no permission_request and no notification: CC tail yields assistant_message/tool_end/user_prompt/custom (permission-mode lines are mode changes mapped to custom, not requests), and PI tail yields only assistant_message/tool_end/model_change/compaction — so the tailer cannot regenerate those kinds.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "user prompts→user_prompt · queue-operation/mode/permission-mode→custom"
+        },
+        {
+          "path_line": "DESIGN.md:114",
+          "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "permission_request and notification are produced solely by the CC hook path; the PI extension's complete subscription list (lifecycle, turns, messages, tools, model, compact) contains no permission or notification source either.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PermissionRequest→permission_request · Notification→notification"
+        },
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "Subscriptions: `session_start`, `session_shutdown`, `before_agent_start`"
+        },
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "`tool_call`, `tool_result`, `model_select`, `session_compact`"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "During a collector-down window the CC shim discards the event by design: it swallows all errors and exits 0, and it is contractually stateless — no spool, no retry — so hook-only events from that window are permanently lost.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:59",
+          "snippet": "swallow ALL errors → `process.exit(0)` unconditionally"
+        },
+        {
+          "path_line": "DESIGN.md:59",
+          "snippet": "The shim never logs, never writes files, never reads anything but stdin."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The statelessness is a deliberate G3 purchase: emitter harmlessness (fire-and-forget, always-exit-0) was prioritized over emitter durability, so a spooling/retrying shim would trade against the design's prime safety rule rather than being an overlooked option.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:14",
+          "snippet": "Observability can never harm the observed: emitters are fire-and-forget, always-exit-0, byte-capped"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design already concedes the specific blind spot §12.1 glosses over: K2 admits tail-only operation cannot see permission-wait directly — making §12.1 vs K2 an internal wording inconsistency, not a hidden architectural hole.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:312",
+          "snippet": "Tail-only deployments cannot see permission-wait directly; the 5s-inferred needs_you heuristic has false positives (long-running tools)"
+        },
+        {
+          "path_line": "DESIGN.md:279",
+          "snippet": "gap-fill is automatic, not manual"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "For file-resident data the 'automatic' claim is genuinely mechanized, even across a full container outage: per-file byte offsets persist in tail_state, the tailer re-emits canonical envelopes, and usage rides on assistant transcript lines — so history and money figures self-heal without operator action.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:73",
+          "snippet": "on change, read from stored byte offset"
+        },
+        {
+          "path_line": "DESIGN.md:75",
+          "snippet": "The tailer emits the SAME canonical envelopes as push paths, marked `ingest_path: \"tail\"`."
+        },
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "assistant lines→assistant_message (usage attached"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Attention does not go fully dark in the down window: the status machine's tail-only fallback infers needs_you from an assistant tool_use with no tool_result for ≥5s, approximating permission-wait from file data alone — with the false positives K2 admits.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "(tail-only fallback) last entry is an assistant tool_use with no tool_result for ≥5s → needs_you (inferred=true, shown with an \"inferred\" tick)"
+        },
+        {
+          "path_line": "DESIGN.md:312",
+          "snippet": "mitigated by the \"inferred\" visual tick and by recommending the hooks installer"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Notification-driven attention has no fallback at all: needs_you via notification_type ∈ {permission_prompt, idle_prompt, elicitation_dialog} depends on a hook-only event whose distinguishing field exists only in hook stdin, and the sole tail fallback keys on tool_use-without-result — so lost idle/elicitation notifications are both unrecoverable and uninferable until the next push event.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "OR notification with notification_type ∈ {permission_prompt, idle_prompt, elicitation_dialog}"
+        },
+        {
+          "path_line": "DESIGN.md:60",
+          "snippet": "plus event-specific fields (`tool_name`, `tool_input`, `tool_response`, `notification_type`, `trigger`, …)"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "PI push loss is bounded, not absolute: the extension keeps a ≤500-event in-memory ring buffer with drop-oldest and retries next tick, so short collector outages lose nothing on the PI side — permanent loss is precise only for the CC hook path and for PI outages exceeding the buffer or the extension process lifetime.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:66",
+          "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The user-visible cost of the lost kinds is concrete: the Session Timeline's permission-wait amber lane is computed from request→decision deltas, and a request never captured anywhere leaves a permanent hole in that lane for the down window.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:228",
+          "snippet": "permission-wait segments rendered as their own amber lane (request→decision delta)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The blind-window surface the amendment calls for already exists as designed machinery: /healthz exposes per-source last-push timestamps and the Status view shows last CC hook / last PI batch — §12.1 only needs to cross-reference it, not invent it.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:210",
+          "snippet": "ingest: {lastCcAt, lastPiAt}"
+        },
+        {
+          "path_line": "DESIGN.md:232",
+          "snippet": "ingest health per path (last CC hook, last PI batch, tailer lag, watched-file count)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The overstatement propagates beyond §12.1: §3's framing that the three paths are 'mutually gap-filling' forward-references §12.1 and inherits the unqualified claim, so the scoping edit must touch both places.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:54",
+          "snippet": "together they are mutually gap-filling (§12.1)"
+        }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "§4.3 is exhaustive for tail production (it is titled 'normative'); no undocumented tail mapping produces permission_request or notification.",
+    "CC transcript files contain no permission-request or notification line types: the §3.3 parser line union (DESIGN.md:74) lists none, and 'permission-mode' is a mode-change line mapped to custom, not a request record.",
+    "'Collector down' means the whole container (ingest + tailer) is down together; recovery-after-restart is the scenario §12.1 addresses, and the agents keep writing their own files throughout the outage.",
+    "The hook async/timeout settings mean a down collector costs CC nothing but the event itself — loss, not agent delay, is the failure mode."
+  ],
+  "refutations": [
+    "CC48's 'hook-only kinds are lost for the down window' is overbroad for PI: DESIGN.md:66's ≤500-event ring buffer with retry makes short PI-side outages lossless; the permanent, unbuffered loss is specific to the stateless CC shim (DESIGN.md:59) and to PI outages exceeding the in-memory buffer or the extension process lifetime. The amendment should say 'CC hook-only kinds are lost; PI push kinds are lost only beyond the ring buffer'.",
+    "CC48's 'the attention feature degrades to the inferred heuristic' overstates fallback coverage: the only tail fallback (DESIGN.md:169) triggers on assistant tool_use with no tool_result, which approximates permission-wait only; notification-driven needs_you subtypes (idle_prompt, elicitation_dialog) have no heuristic analogue and are absent — not degraded — for the window.",
+    "CC48's 'the Status page shows last-push-event-at per source so the user can see the blind window' covers live detection only: lastCcAt/lastPiAt (DESIGN.md:210, 232) reveal an ongoing or just-ended outage but do not retroactively mark which sessions or time ranges carry heuristic-grade attention data after recovery; if the amendment wants the blind window visible historically, that is new (small) machinery, not existing design."
+  ],
+  "follow_up_questions": [
+    "Should §4.2's kind enum carry an explicit durability class per kind (file-resident / push-buffered / push-volatile) so §12.1 can state recoverability mechanically instead of in prose?",
+    "Should recovery retroactively annotate sessions whose lifetime overlaps a push-quiet window (attention/timeline data flagged heuristic-grade for that range), rather than only exposing live lastCcAt/lastPiAt?",
+    "Is a bounded CC-side durability mechanism categorically ruled out by the never-writes-files shim contract, or is the native http-hook variant (no shim process) the sanctioned path to shrink the CC loss window?",
+    "Cross-branch with B1: when only half of a permission exchange survives the window (request seen but decision lost, or vice versa), which half-loss is worse for the status machine's needs_you clearing, and does B1's successor-synthesis fix cover both?"
+  ],
+  "open_unknowns": [
+    "Whether newer CC binary versions write any permission/notification record into transcript files — the doc's parser line union covers the v2.1.170-era format only; the evidence is silent.",
+    "Whether the PI extension flushes its ring buffer synchronously on session_shutdown or the buffered events die with the process — the queue is stated as in-memory (DESIGN.md:66) but exit-flush behavior is unstated.",
+    "The expected collector-down duration envelope (planned restart vs crash-until-noticed) is nowhere quantified, so the practical size of the blind window — how much K2-grade degradation users actually experience — is unknown."
+  ]
+}

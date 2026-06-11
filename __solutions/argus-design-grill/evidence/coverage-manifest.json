@@ -1,0 +1,47 @@
+{
+  "files_excluded": [
+    {
+      "path": "__research/*",
+      "why": "research provenance, not the subject; design must stand alone"
+    },
+    {
+      "path": "__references/*",
+      "why": "third-party reference corpus, not the subject"
+    }
+  ],
+  "deferred_gaps_checked": [
+    "K1",
+    "K2",
+    "K3",
+    "K4",
+    "K5",
+    "K6",
+    "K7",
+    "D-A..D-K (Phase 2 list)",
+    "verify.bat enumeration vs claims elsewhere",
+    "[test] marker coverage in §13"
+  ],
+  "open_unknowns": [
+    "The doc never defines its external shorthand (ccusage, omnara, disler, opcode, agentsview, 'Laminar lesson', agent-prism, claude-hud, pi-telemetry 'contract'); meanings live in research provenance files (DESIGN.md:4), not in the design itself.",
+    "Failure semantics of native http-type CC hooks are unspecified — the swallow-all/exit-0 contract is documented only for the shim (DESIGN.md:59).",
+    "Whether PUT /api/pricing is writable with no auth when ARGUS_TOKEN is unset (the default): DESIGN.md:208 gates it only 'when token enabled'.",
+    "How tail-backfilled history interleaves with live push rows in the SSE stream/UI ordering beyond rowid-for-stream vs ts-for-display (DESIGN.md:284) is not specified.",
+    "The mechanism by which verify.bat's egress smoke 'blocked except the published port' is implemented (DESIGN.md:270) — Docker network configuration is not described.",
+    "Whether 'heartbeat' events (DESIGN.md:78) are part of the §3.2 subscription list or a separate emission path — heartbeat appears in the kind enum but not in the PI subscription list or §4.3 mappings.",
+    "How tail envelopes derive session_id and source_app from watched files is never specified (§3.3 lists roots and parsers but no identity-extraction rule).",
+    "Whether §6.1's silence windows are measured against ts or received_at is not stated; §12.6 pins only last_event_at to max(received_at).",
+    "Whether PI heartbeat envelopes are persisted as events rows (kind 'heartbeat' exists in the enum at DESIGN.md:109, and line 78 calls it an 'event', but storage is not explicit).",
+    "Cost handling for a model id with no pricing-table match (null cost vs zero vs error) is undefined.",
+    "The burn-rate and projection computation for /api/blocks (window, method) is undefined.",
+    "SSE slow-client handling beyond the ≤16-client and ≤50ms broadcast budgets (DESIGN.md:297) — no drop/buffer policy is given for clients that stop reading.",
+    "Producers for the kinds 'thinking' and 'branch_nav' in the enum (DESIGN.md:109): no §4.3 mapping emits either (PI's branchSummary line type at DESIGN.md:74 is parsed but not mapped to branch_nav at DESIGN.md:114).",
+    "Whether CC v2.1.170 fires PostToolUseFailure on permission denial — not answerable from the document.",
+    "Whether the Playwright budget test covers 60fps scroll or only initial Fleet paint.",
+    "What populates sessions.git_branch and title — the CC parser union is elided with '…' and no mapping mentions them.",
+    "Whether heartbeats are stored as event rows or consumed only for liveness — the doc lists the kind but never states storage policy.",
+    "Whether 'demo acceptance marker' gates ingest acceptance or merely tags demo rows for later pruning."
+  ],
+  "files_covered": [
+    "DESIGN.md"
+  ]
+}

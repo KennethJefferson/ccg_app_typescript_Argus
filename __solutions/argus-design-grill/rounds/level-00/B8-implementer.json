@@ -1,0 +1,160 @@
+{
+  "persona": "implementer",
+  "question_id": "B8",
+  "answer": "Verdict: the timing LADDER is coherent only via an unstated external fact, and ENFORCEMENT is currently zero even on paper — not because the [test] markers are dishonest in intent, but because verify.bat's own definition (DESIGN.md:260: unit + ccusage parity + headless smoke) contains no shim timing step, no replay harness, no 1M fixture, and no Playwright run. The doc demonstrably knows how to bind a claim to verify.bat when it means it (the 11.2 egress smoke and the §7 parity fixture are both named as verify.bat steps), so §13's markers pointing at a suite that doesn't include them is an internal contradiction, not an oversight of phrasing. On the ladder: 'timeout':5 is unitless in the doc; CC's hooks field is seconds upstream, which yields a coherent 500ms p95 < 1500ms fetch abort < 5000ms hook kill with ~3x headroom over the worst-case shim wall (~200ms node start + 1500ms abort). But the doc's own numbers make the ambiguity load-bearing: read as milliseconds, the hook is killed before node finishes starting (the same line budgets node start at 50–200ms) and the shim path loses 100% of events. So yes to CC48's units ladder — state the unit, the relation, and also WHY a wall-time budget exists at all given 'async, so CC never waits' sits in the same bullet (answer: it bounds storm-time process pile-up per 12.4 — N concurrent node processes × ~40MB RSS — which nothing currently says). Now the part CC48 underprices. MEASURING shim p95 is a harness, not a .bat line: cmd.exe %TIME% has centisecond resolution and no percentile math, so verify.bat must shell into a node/bun timing script — a real artifact nobody lists. That script must pipe a stdin document AND close the pipe (the shim reads stdin fully; an unclosed pipe = unbounded wall time), must run N≥50 iterations for a stable p95 (5–15s of suite time at 50–200ms/spawn — fine), and must pick a server-state: healthy loopback adds ~5–20ms, connection-refused adds ~0 (instant RST), a hung/paused container costs the full 1500ms abort — three different distributions, and only the first is what an ephemeral-compose verify run would measure. And note what a warm loop can never catch: cold-start spikes (first spawn, AV scan) are 1–2 samples that cannot move p95 at N≥50, so the test as implied passes forever while the storm scenario that justifies the budget goes unexercised. FIXTURES: the two [test] fixtures have OPPOSITE construction constraints, which 'add [test]+fixture' flattens. The ingest fixture must bypass NOTHING: 2k/s is trivial for the DB layer (WAL, synchronous=NORMAL, ≤200-event/50ms transactions = ~10 commits/s, and /data is a named volume — Linux-VM-local ext4, not a bind mount — so fsync is cheap), which means the honest bottleneck is per-event JS: Zod validation on every envelope, the status machine 'evaluated on every event insert', incremental rollups inside the same transaction, plus SSE serialization. A corpus that bypasses any of these passes at 10–50k/s and proves nothing. Required shape: a deterministic generator (seed-demo is 3×~80=240 events — three orders short), mixed kinds including usage-bearing assistant_message (fires rollup+cost) and tool_start/tool_end pairs (fires pairing), spread across many sessions (sessions upsert path), delivered through POST /api/ingest/pi at the extension's real ≤50/batch, sustained 30–60s (long enough to cross WAL checkpoint behavior), pass = zero 503s + a p95 ingest-to-commit bound, with ≥1 SSE client attached. 'Sustained' and 'dev hardware' are undefined; without them the budget is unfalsifiable. The 1M fixture is the inverse: ~0.3–1GB of rows at §11.3-typical payloads cannot be vendored in-repo, and loading through the real pipeline at 2k/s costs ~8 minutes — so it must be a seeded generator doing direct prepared-statement inserts, which is legitimate for a read-latency test but turns verify.bat from a seconds-smoke into a minutes-bench (likely forcing a verify-fast/verify-bench split). REALISM: 2k/s — yes, achievable on this stack if the pipeline is lean; Fleet snapshot <100ms at 1M — yes trivially (sessions table is small); but all-time /api/usage?group=day over 1M events is the budget I expect to FAIL as designed: the only relevant index is bare (ts), not covering, so the aggregate does ~1M row lookups against a table whose payload TEXT dominates page size — plausibly 3–20x over 100ms cold-cache. And §6.3 defers materialized views by citing §13 ('targets in §13 make this fine') while §13 cites 'indexes above' — circular. So the honest fix is not 'add fixture': it is 'add fixture AND pre-commit the schema decision it will force' (covering index on (ts, model, source_app, cost_usd, tok_*), or the daily rollup table v1 deferred, or rescope the budget to date-bounded queries). The unmarked rows: extension ≤1ms amortized is unmeasurable as stated (in-process in PI; needs a synthetic-ctx microbench, and 'amortized' hides the batch-flush serialization spike); tailer ≤400ms is a config echo of chokidar interval:400 — the interval schedules sweeps, it does not bound them, and on the same Docker Desktop bind mounts the doc itself distrusts, a stat-per-file sweep at 30d-window file counts can exceed 400ms by itself; the honest signal is tailer.lagMs at /healthz, which is observability, not enforcement. SSE ≤50ms is dominated upstream by the queue's own ≤50ms flush cadence — two different 50ms stages that read as one number; end-to-end is really ~100ms+render and nothing states it. Finally the incoherence no row admits: all budgets share ONE single-threaded process with a synchronous bun:sqlite — an initial 30d scan or 12.8 backfill parse blocks the event loop and violates ingest 2k/s and SSE 50ms simultaneously; K7 frames the sharing as a crash concern only. On CC48's three parts: units ladder — agree, cheap, add the pile-up rationale; [test]+fixture or relabel — right direction, but it must amend line 260's suite enumeration in the same edit, split the two fixture philosophies, define sustained/pass predicates, and pre-commit the 1M schema decision ('or relabel' is otherwise an escape hatch that converts the only load-bearing DB budget into decoration); 60fps relabeled — agree (headless CI has no vsync; fps assertions are flake factories), with the addition that the surviving ≤1s Fleet-paint half is only a test against a PINNED dataset (empty DB passes trivially; pair it with the 1M fixture) under p95-of-N-runs semantics. Net: coherent enough to fix with one editing pass plus two real harnesses; enforced today — no, nowhere.",
+  "claims": [
+    {
+      "claim": "No §13 budget is enforced even on paper: the three [test] markers point at verify.bat, but verify.bat's own definition enumerates only unit tests, the ccusage parity fixture, and a headless smoke — no shim timing, no fixture replay, no 1M fixture, no Playwright. The doc binds claims to verify.bat explicitly elsewhere (egress smoke, parity fixture), so the omission is an internal contradiction between line 294/296/298/300 markers and the line 260 suite contract.",
+      "evidence": [
+        { "path_line": "DESIGN.md:292", "snippet": "## 13. Performance budgets (local scale, enforced by tests where marked)" },
+        { "path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]." },
+        { "path_line": "DESIGN.md:260", "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)" },
+        { "path_line": "DESIGN.md:270", "snippet": "This claim is part of `verify.bat` (egress smoke: container runs with network egress blocked except the published port; all features pass)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The timing ladder is coherent only if 'timeout':5 means seconds, which the doc never states: read as seconds, 500ms p95 < 1500ms abort < 5000ms hook kill leaves ~3x headroom over the worst-case shim wall (~200ms node start + 1500ms abort); read as milliseconds, CC kills the hook before node finishes starting — the same line budgets node start at 50–200ms — and the shim path loses every event. The unit ambiguity is load-bearing by the doc's own numbers.",
+      "evidence": [
+        { "path_line": "DESIGN.md:58", "snippet": "\"async\":true,\"timeout\":5" },
+        { "path_line": "DESIGN.md:59", "snippet": "`AbortSignal.timeout(1500)` → swallow ALL errors" },
+        { "path_line": "DESIGN.md:59", "snippet": "Budget: node start ~50–200ms, async:true means CC does not wait." },
+        { "path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95 (async, so CC never waits)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The 500ms p95 budget's purpose is unstated and partially self-negating: the budget line itself says '(async, so CC never waits)', so CC latency is not what it protects; its real function is bounding concurrent shim process pile-up during 12.4 event storms (each in-flight shim is a live node process holding tens of MB of RSS), and nothing in §13 or §12.4 says so — which matters because the correct test for 'CC never waits' and the correct test for 'pile-up bounded' are different tests.",
+      "evidence": [
+        { "path_line": "DESIGN.md:294", "snippet": "(async, so CC never waits)" },
+        { "path_line": "DESIGN.md:282", "snippet": "Event storms: ingest backpressure 503 (§5.2)" },
+        { "path_line": "DESIGN.md:59", "snippet": "Budget: node start ~50–200ms, async:true means CC does not wait." }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Measuring shim p95 'in verify.bat' is an undefined protocol hiding a real harness: cmd.exe timing has centisecond resolution and no percentile math, so verify.bat must shell into a node/bun timing script (an artifact the design never lists); the script must feed AND close stdin (the shim reads stdin fully — an unclosed pipe means unbounded wall time), run N≥50 iterations for a stable p95, and fix a server-state, because wall time includes the fetch: healthy loopback ≈ +5–20ms, connection-refused ≈ +0ms, hung container = the full 1500ms abort — three different distributions and only the healthy one is what an ephemeral-compose run measures.",
+      "evidence": [
+        { "path_line": "DESIGN.md:294", "snippet": "measured in verify.bat [test]" },
+        { "path_line": "DESIGN.md:59", "snippet": "read stdin fully" },
+        { "path_line": "DESIGN.md:59", "snippet": "`AbortSignal.timeout(1500)`" },
+        { "path_line": "DESIGN.md:260", "snippet": "compose up ephemeral, seed, assert /api/snapshot shape" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "A warm-loop p95 harness passes forever while the motivating risk goes untested: repeated spawns in a verify loop measure warm node starts (~50–200ms; comfortably under 500ms), and cold-start spikes (first spawn after boot, AV scan of node + the .mjs) are 1–2 samples that cannot move a p95 at N≥50 — statistically correct under p95 semantics, but it means the test can only fail if something is catastrophically wrong, so the measurement protocol (N, warm/cold, server state, payload size) must be stated in the design for the [test] marker to mean anything.",
+      "evidence": [
+        { "path_line": "DESIGN.md:59", "snippet": "Budget: node start ~50–200ms" },
+        { "path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Ingest ≥2,000 events/s is realistic for bun:sqlite WAL on Docker Desktop specifically because the DB sits on a named volume (VM-local filesystem, not a bind mount) and writes are batched — ≤200-event/50ms transactions at 2k/s is ~10 commits/s, trivial for WAL with synchronous=NORMAL; the actual bottleneck at 2k/s is per-event JS work the budget line doesn't name: Zod validation of every envelope, the status machine evaluated on every event insert, and incremental rollups inside the same transaction.",
+      "evidence": [
+        { "path_line": "DESIGN.md:38", "snippet": "SQLite WAL @ /data/argus.db (named volume argus-data)" },
+        { "path_line": "DESIGN.md:119", "snippet": "## 5. Storage (SQLite, WAL, synchronous=NORMAL)" },
+        { "path_line": "DESIGN.md:156", "snippet": "queue flushes in transactions of ≤200 events or 50ms" },
+        { "path_line": "DESIGN.md:156", "snippet": "Ingest handler validates (Zod), normalizes, enqueues" },
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep." },
+        { "path_line": "DESIGN.md:151", "snippet": "totals are recomputed incrementally on event insert inside the same transaction" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The 2k/s fixture's shape decides whether the test means anything, and the design's only existing corpus is three orders of magnitude too small: seed-demo is 3 sessions × ~80 events (~240 total). A meaningful fixture must be generated (mixed kinds including usage-bearing assistant_message and tool pairs across many sessions), delivered through the real batch endpoint at the extension's ≤50/batch, sustained 30–60s, with pass = zero 503s (queue stays under the 10k backpressure threshold) plus a p95 ingest-to-commit bound and ≥1 SSE client attached — 'sustained' and 'on dev hardware' are otherwise undefined terms that make the budget unfalsifiable.",
+      "evidence": [
+        { "path_line": "DESIGN.md:296", "snippet": "Ingest sustained ≥2,000 events/s on dev hardware [test, fixture replay]." },
+        { "path_line": "DESIGN.md:258", "snippet": "3 sessions × ~80 events" },
+        { "path_line": "DESIGN.md:66", "snippet": "batch ≤50 events or 500ms" },
+        { "path_line": "DESIGN.md:156", "snippet": "if queue >10k events, ingest returns 503 with `Retry-After: 1`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The 1M-row <100ms budget is the one most likely to FAIL as designed: 'Fleet/Usage queries' includes /api/usage with group=day over all-time, and the listed indexes give only a bare (ts) index — not a covering index — so the aggregate must do row lookups across ~1M rows in a table whose payload TEXT dominates page size (caps: text ≤32,000 bytes, results ≤32,000); cold-cache that is plausibly several times over 100ms. Meanwhile §6.3 defers materialization by citing §13's targets and §13 cites 'indexes above' — a circular justification with no mechanism.",
+      "evidence": [
+        { "path_line": "DESIGN.md:300", "snippet": "DB: events table at 1M rows must keep Fleet/Usage queries <100ms (indexes above) [test, synthetic 1M fixture]." },
+        { "path_line": "DESIGN.md:131", "snippet": "indexes: (session_id, id), (kind, id), (source_app, id), (ts), UNIQUE(source, session_id, seq) WHERE seq IS NOT NULL" },
+        { "path_line": "DESIGN.md:206", "snippet": "/api/usage?from=&to=&group=day|model|app|session" },
+        { "path_line": "DESIGN.md:180", "snippet": "no materialized views in v1; targets in §13 make this fine at local scale" },
+        { "path_line": "DESIGN.md:271", "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The two [test] fixtures have opposite construction constraints, so 'add fixture' is two different harnesses: the 1M corpus (~0.3–1GB at typical payload sizes) cannot be vendored in-repo and cannot be loaded through the live pipeline in test time (at the budgeted 2k/s that is ~8 minutes), so it must be a deterministic seeded generator doing direct prepared-statement inserts — legitimate for a read-latency test; the ingest fixture must do the exact opposite and bypass nothing. Both together change verify.bat from the seconds-scale smoke line 260 describes into a minutes-scale bench run.",
+      "evidence": [
+        { "path_line": "DESIGN.md:300", "snippet": "[test, synthetic 1M fixture]" },
+        { "path_line": "DESIGN.md:296", "snippet": "[test, fixture replay]" },
+        { "path_line": "DESIGN.md:260", "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke" },
+        { "path_line": "DESIGN.md:188", "snippet": "test is part of CI/`verify.bat`, with the fixture vendored" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The unmarked tailer budget is a configuration echo, not a budget: ≤400ms 'nominal' restates chokidar's interval: 400, but the interval schedules sweeps without bounding them — each polling sweep stats every watched file across the same Docker Desktop bind mounts the doc itself calls unreliable for inotify, and at 30-day-window file counts a sweep can exceed 400ms on its own; the only honest enforcement surface named is the tailer.lagMs gauge at /healthz, which is runtime observability, not a test.",
+      "evidence": [
+        { "path_line": "DESIGN.md:299", "snippet": "Tailer poll cycle ≤400ms nominal; lag surfaced at /healthz (`tailer.lagMs`)." },
+        { "path_line": "DESIGN.md:72", "snippet": "usePolling: true, interval: 400, binaryInterval: 1200" },
+        { "path_line": "DESIGN.md:72", "snippet": "inotify does NOT propagate reliably across Docker Desktop bind mounts" },
+        { "path_line": "DESIGN.md:210", "snippet": "tailer: {watched, lagMs}" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The SSE ≤50ms budget conflates stages and omits the end-to-end number: broadcast-after-commit to ≤16 in-memory clients is sub-millisecond work, while the dominant latency is upstream — the writer queue's own ≤50ms flush cadence — so the user-visible event→browser latency is really up to ~100ms plus render, stated nowhere; and the extension's ≤1ms amortized overhead is unmeasurable as written (in-process inside PI, needing a synthetic-context microbench, with 'amortized' hiding the batch-flush serialization spike on PI's event loop).",
+      "evidence": [
+        { "path_line": "DESIGN.md:297", "snippet": "SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit." },
+        { "path_line": "DESIGN.md:156", "snippet": "queue flushes in transactions of ≤200 events or 50ms" },
+        { "path_line": "DESIGN.md:295", "snippet": "Extension overhead per event ≤1ms amortized (batching); batch flush ≤500ms cadence." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "§13 states its budgets as independent rows but they contend for one thread: the design is one process with synchronous bun:sqlite, so an initial 30-day scan or a 12.8 backfill parse blocks the event loop and degrades ingest throughput and SSE latency simultaneously; K7 acknowledges the shared process only as a crash/restart concern ('a tailer bug could affect ingest'), and no budget or proposed fixture covers the concurrent tailer-scan + sustained-ingest case, which is the realistic worst case on this machine.",
+      "evidence": [
+        { "path_line": "DESIGN.md:46", "snippet": "One container, one process, one DB. Server: Bun + Hono + bun:sqlite." },
+        { "path_line": "DESIGN.md:317", "snippet": "Single-container design means tailer + ingest + SSE share one process" },
+        { "path_line": "DESIGN.md:286", "snippet": "initial scan window-limited (30d default)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Of the Playwright-marked line, only half is testable: 60fps scroll cannot be reliably asserted in headless CI (headless Chromium renders without vsync; frame timing is scheduler noise on a Docker Desktop host) — CC48's relabel to a design target is correct — and the surviving Fleet-paint ≤1s assertion is only a test if the dataset is pinned (against an empty ephemeral DB it passes trivially; paired with the 1M fixture it means something) and run with p95-of-N semantics to absorb compose cold-start variance.",
+      "evidence": [
+        { "path_line": "DESIGN.md:298", "snippet": "UI: 60fps scroll on 10k-row session via virtualization; initial Fleet paint ≤1s from /api/snapshot [test: Playwright budget]." },
+        { "path_line": "DESIGN.md:260", "snippet": "compose up ephemeral, seed, assert /api/snapshot shape" }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "The subject is a pre-code design document; 'actually enforced' is judged against the doc's own declared test surfaces (the verify.bat enumeration at DESIGN.md:260 plus the [test] markers), not against unbuilt code.",
+    "CC's hooks `timeout` field is denominated in seconds in current Claude Code builds — an upstream behavior the doc never states; the ladder-coherence claim is explicitly conditional on it, which is exactly why the unit must be pinned in §3.1.",
+    "'Dev hardware' means this Windows 11 + Docker Desktop host per §2/§10, with the DB on the argus-data named volume (VM-local filesystem) rather than a bind mount.",
+    "Typical event payloads run well under the §11.3 byte caps (~0.3–1KB average) — basis for the ~0.3–1GB 1M-fixture size estimate and the cold-cache aggregate-latency estimate.",
+    "p95 carries standard semantics (95th percentile over a defined sample); the critique of warm-loop measurement assumes the harness runs iterations back-to-back in one verify invocation."
+  ],
+  "refutations": [
+    "CC48's '[test]+fixture or relabel' leaves the document self-contradictory unless the same edit amends verify.bat's suite enumeration at DESIGN.md:260 — that line is the enforcement surface, it currently lists no §13 step, and the doc's own convention (egress smoke at DESIGN.md:270, parity fixture at DESIGN.md:188) is to name verify.bat steps explicitly; it also doesn't price that the suite's runtime jumps from seconds to minutes (1M generation + ≥30s sustained replay + a Playwright boot), which in practice forces a verify-fast/verify-bench split nobody has decided on.",
+    "Treating the 1M/<100ms item as a fixture problem underestimates it: with only a bare (ts) index (DESIGN.md:131) the all-time /api/usage group=day aggregate cannot run index-only and must row-lookup across ~1M payload-heavy rows, so the first honest fixture run will likely FAIL and force a schema decision — covering index, the daily rollup table §6.3 explicitly deferred with circular reasoning (DESIGN.md:180 cites §13's targets; §13 cites 'indexes above'), or rescoping the budget to date-bounded queries. That decision should be pre-committed in the design now; 'or relabel' as an escape hatch converts the only load-bearing DB budget into decoration.",
+    "The 'units ladder' fixes notation, not measurement: shim p95 remains undefined without N, a warm/cold policy, a server-state matrix (healthy / connection-refused / hung-container give three different wall-time distributions given the 1500ms abort at DESIGN.md:59), payload size, and stdin-close semantics ('read stdin fully' means an unclosed pipe is unbounded wall time). A naive warm loop against a healthy ephemeral server passes forever and never exercises the storm pile-up scenario (DESIGN.md:282) that is the budget's only real function given '(async, so CC never waits)' on the budget line itself.",
+    "The recommended answer audits budgets row-by-row and misses the cross-budget incoherence: every §13 number shares one single-threaded process with a synchronous bun:sqlite (DESIGN.md:46, DESIGN.md:317), so initial-scan/backfill parsing degrades ingest 2k/s and SSE 50ms simultaneously; none of the proposed fixtures exercises concurrent tailer-scan + sustained ingest, and K7's framing of process-sharing as a crash concern hides the latency coupling that a real machine will hit on every cold start with 30 days of history."
+  ],
+  "follow_up_questions": [
+    "After the amendment, what exactly does the verify.bat line enumerate — and does verify split into a seconds-scale gate (unit + parity + smoke) and a minutes-scale bench tier (shim p95, 2k/s replay, 1M generator, Playwright)? Who runs the bench tier, and on what cadence?",
+    "Shim p95 protocol: how many runs, warm or cold node, against which server state (healthy / refused / hung), with what stdin payload size — and is the {\"type\":\"http\"} hook path (zero spawn, DESIGN.md:58) simply exempt from the 500ms budget?",
+    "Define 'sustained' for the 2k/s budget (duration, distribution across sessions/kinds) and its pass predicate: zero 503s, p95 ingest-to-commit, SSE client attached — which of these are asserted?",
+    "Which exact queries constitute 'Fleet/Usage queries <100ms' — is all-time /api/usage group=day in scope? If yes, which schema change is pre-committed when it misses: covering index, daily rollup table, or budget rescope?",
+    "Does the installed CC binary (v2.1.170 per §3.1) enforce `timeout` on async:true hooks at all — kill vs ignore — and in what unit? The ladder's coherence rests on the answer; pin it in §3.1 rather than in reviewers' heads."
+  ],
+  "open_unknowns": [
+    "CC hook `timeout` unit and async-interaction semantics in the installed binary family — doc-external today; the design must state '5 = seconds, hard kill, > worst-case 1.7s shim wall' or the ladder is a coincidence.",
+    "Zod validation throughput in Bun for the full envelope schema at 2k/s with realistic payloads — the most likely full-pipeline bottleneck, and nothing in the design has measured it.",
+    "Docker Desktop bind-mount stat() latency at the watched-file counts a 30-day window implies — determines whether a 400ms polling sweep is even feasible, independent of the interval setting.",
+    "Whether headless Chromium under Playwright on this host renders with vsync at all — bears on any future attempt to assert frame pacing rather than relabeling 60fps as a target.",
+    "bun:sqlite WAL checkpoint stall behavior during a 30–60s sustained 2k/s replay (WAL growth, default checkpoint thresholds) — the main flakiness source for the ingest test as specified."
+  ]
+}

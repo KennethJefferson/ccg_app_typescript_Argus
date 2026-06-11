@@ -1,0 +1,107 @@
+{
+  "persona": "implementer",
+  "question_id": "B5",
+  "answer": "No — as written the capture plane is internally inconsistent in all four cited places, and they are doc-level defects, not architecture defects. But CC48's one-paragraph remediation underestimates two of the three fixes at exactly the layer where the bugs would actually ship. (1) Mapping table: genuinely cheap — a const map with compile-time exhaustiveness (Record<SubscribedEvent, Kind> via `satisfies`) in argus-pi.ts plus a parallel map in parsers/pi.ts, ~half a day with tests. But the recommended table is not the 'full' table the question demands: it omits the five lifecycle subscriptions that do match by name (session_start, agent_start, agent_end, turn_start, turn_end), it does not resolve that §4.3 already maps before_agent_start→agent_start while agent_start is independently subscribed (two agent_start rows per agent), it introduces `tool_execution_end` which appears nowhere in the §3.2 subscription list (recreating the exact name-drift class being fixed), and it needs a producer column (ext event vs tail line type) because thinking has no producer in either path, branch_nav's only source is the tail's branchSummary line, kind=error has no producer anywhere despite §6.1 consuming it, and heartbeat is synthesized by the extension timer outside the subscription list. The right fix is table + enum-totality rule: every §4.2 kind has ≥1 producer row or is explicitly marked derived/reserved. (2) Byte caps: 'in extension AND authoritative at ingest' is directionally right but the load-bearing detail is WHERE in the extension — caps must run at enqueue time, before the ≤500-event ring buffer, because uncapped ring memory inside the observed agent process is the actual G3 harm vector; and the three per-field caps do not bound per-event or per-batch size (50 events × multi-field payloads can clear 4MB), so the extension also needs a per-event ceiling and a serialized-byte budget in batch assembly. Keeping the shim dumb is correct (safe truncation of JSON requires parsing, which a no-deps stdin-forwarder should not do), but it forces an explicit max-body + 413-and-count contract on POST /api/ingest/cc, since hook stdin carries unbounded tool_response. The G3 reword to 'pipeline byte-capped' is then mandatory, not cosmetic. (3) Tailer: direct-enqueue is the right call (HTTP-to-self adds serialization cost and a startup-ordering dependency), but CC48's wording 'enqueues directly into the writer queue' is the wrong layer — Zod validation, normalization, secret scrubbing, and caps are all specified as ingest-handler/write-time steps, so queue-direct enqueue silently exempts the path that carries the largest payloads (full transcript tool results). The buildable contract is: tailer calls the same shared ingestEnvelopes() pipeline (validate→normalize→scrub→cap→enqueue) as the HTTP handlers, which is also the only way line 75's 'SAME canonical envelopes' stays true. The >10k/<5k hysteresis is sound; the depth check must be per-read-chunk, not per-file, because the realistic saturation driver is the 30-day initial scan where one large transcript can blow tens of thousands of rows past the threshold between per-file checks; pause = stop advancing tail_state offsets + keep a dirty-path set (files are durable, no tailer-side buffering). Tail rows must keep seq=null: under the partial unique index plus INSERT OR IGNORE, any synthetic tail seq that collides with a push seq is silently dropped — data loss, not an error — and tail identity is already covered by the deterministic event_id. Total cost of doing this properly: roughly 3–4 dev-days (map+exhaustiveness 0.5d; UTF-8-safe truncateToBytes walker + caps + tests 1–2d; shared ingest pipeline extraction 1d; chunked pause/resume 1d).",
+  "claims": [
+    {
+      "claim": "The '1:1 by name' PI mapping is false on its face: four of the twelve subscribed event names (tool_call, tool_result, model_select, session_shutdown) have no same-named kind in the 24-kind enum, so a rename map is mandatory, not optional.",
+      "evidence": [
+        { "path_line": "DESIGN.md:114", "snippet": "PI extension: 1:1 by name (§3.2 list); `before_agent_start`→agent_start(payload=boot digest)." },
+        { "path_line": "DESIGN.md:65", "snippet": "`tool_call`, `tool_result`, `model_select`, `session_compact`" },
+        { "path_line": "DESIGN.md:109", "snippet": "thinking tool_start tool_end permission_request permission_decision notification stop subagent_start subagent_stop task_update compaction model_change branch_nav error heartbeat custom" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "A full mapping table must also cover the lifecycle subscriptions that DO match by name and resolve a double-production bug the doc already contains: §4.3 maps before_agent_start→agent_start while agent_start is independently subscribed, so as written every agent yields two agent_start envelopes unless the table suppresses or re-kinds one of them.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "Subscriptions: `session_start`, `session_shutdown`, `before_agent_start`" },
+        { "path_line": "DESIGN.md:65", "snippet": "`agent_start`, `agent_end`, `turn_start`, `turn_end`, `message_end`" },
+        { "path_line": "DESIGN.md:114", "snippet": "`before_agent_start`→agent_start(payload=boot digest)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The producerless-kind problem is wider than thinking/branch_nav and needs an enum-totality rule, not just one table: branch_nav's only candidate source is the tail parser's branchSummary line (which the §4.3 PI-tail mapping omits), thinking has no producer in either path, kind=error has no producer in any §4.3 mapping even though the status machine consumes a 'terminal API-error event', and heartbeat is produced by an extension timer that is not a subscription — so the table needs a producer column (ext event vs tail line type vs synthesized) plus a build-time check that every enum kind has a producer or is marked derived/reserved.",
+      "evidence": [
+        { "path_line": "DESIGN.md:74", "snippet": "message{user|assistant|toolResult|bashExecution|custom|branchSummary|compactionSummary}" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction." },
+        { "path_line": "DESIGN.md:173", "snippet": "terminal API-error event" },
+        { "path_line": "DESIGN.md:78", "snippet": "PI: argus-pi heartbeat event every 30s while a session is open" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Emitter-side caps are a memory-safety requirement, not wire hygiene: the extension retains up to 500 events in an in-process ring buffer inside the observed agent, so truncation must run at enqueue time (before the ring) to bound resident memory to 500 × per-event cap — and because the named caps are per-field, they bound neither a single event nor a 50-event batch (multi-field tool payloads can exceed 4MB), so batch assembly additionally needs a per-event ceiling and a serialized-byte budget.",
+      "evidence": [
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick" },
+        { "path_line": "DESIGN.md:66", "snippet": "batch ≤50 events or 500ms" },
+        { "path_line": "DESIGN.md:271", "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" },
+        { "path_line": "DESIGN.md:14", "snippet": "emitters are fire-and-forget, always-exit-0, byte-capped" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Keeping the CC shim dumb is the right trade (safe truncation of JSON requires parsing; the shim is a no-deps stdin forwarder), but it forces an explicit oversized-body contract on POST /api/ingest/cc: hook stdin includes tool_response (unbounded — large file reads), the shim forwards stdin verbatim, so the server must declare a max request size and a 413-plus-counter path or 'authoritative at ingest' means buffering unbounded bodies before any cap applies.",
+      "evidence": [
+        { "path_line": "DESIGN.md:59", "snippet": "read stdin fully → wrap as envelope" },
+        { "path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin." },
+        { "path_line": "DESIGN.md:60", "snippet": "plus event-specific fields (`tool_name`, `tool_input`, `tool_response`, `notification_type`, `trigger`, …)" },
+        { "path_line": "DESIGN.md:196", "snippet": "hook/shim envelope-or-raw-hook-stdin (server wraps raw)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "'Enqueues directly into the writer queue' is the wrong integration layer: validation, normalization, scrubbing, and caps are all specified as ingest-handler/write-time steps, so a queue-direct tailer bypasses Zod, the secrets scrubber, and the byte caps for exactly the path that carries full transcript tool results — the buildable contract is a shared ingestEnvelopes() function (validate→normalize→scrub→cap→enqueue) called by both HTTP handlers and the tailer, which is also what keeps the 'SAME canonical envelopes' sentence true.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "Ingest handler validates (Zod), normalizes, enqueues" },
+        { "path_line": "DESIGN.md:273", "snippet": "masks values of keys matching `/token|secret|password|api[-_]?key|authorization/i` in payloads at write time" },
+        { "path_line": "DESIGN.md:75", "snippet": "The tailer emits the SAME canonical envelopes as push paths, marked `ingest_path: \"tail\"`." },
+        { "path_line": "DESIGN.md:113", "snippet": "user lines with tool_result→tool_end enrichment" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Pause/resume with >10k/<5k hysteresis is buildable with no tailer-side buffering (pause = stop advancing tail_state offsets, keep a dirty-path set; files are durable), but the depth check must run per read-chunk rather than per-file: the realistic >10k driver is the 30-day initial scan, where a single large transcript read between per-file checks can overshoot the threshold by tens of thousands of rows.",
+      "evidence": [
+        { "path_line": "DESIGN.md:72", "snippet": "an initial full scan ingests history within the same window" },
+        { "path_line": "DESIGN.md:156", "snippet": "if queue >10k events, ingest returns 503 with `Retry-After: 1`" },
+        { "path_line": "DESIGN.md:156", "snippet": "tailer pauses and resumes — it can always catch up later from files" },
+        { "path_line": "DESIGN.md:73", "snippet": "on change, read from stored byte offset" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Tail rows must keep seq NULL and direct-enqueue must not synthesize one: the envelope already declares seq 'push paths only; null from tailer', the unique index is partial (WHERE seq IS NOT NULL) so NULLs are safe, and because push dedup is INSERT OR IGNORE, a synthetic tail seq that collides with a push seq would be silently dropped — data loss with no error — while tail identity is already guaranteed by the deterministic event_id.",
+      "evidence": [
+        { "path_line": "DESIGN.md:94", "snippet": "push paths only; null from tailer" },
+        { "path_line": "DESIGN.md:131", "snippet": "UNIQUE(source, session_id, seq) WHERE seq IS NOT NULL" },
+        { "path_line": "DESIGN.md:159", "snippet": "Push events: `UNIQUE(source, session_id, seq)` → `INSERT OR IGNORE`" },
+        { "path_line": "DESIGN.md:160", "snippet": "event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "CC hook stdin tool_response can reach multiple MB for large tool outputs; the doc names the field but nowhere bounds it, so the ingest body-limit analysis assumes worst-case sizes.",
+    "The writer queue exposes its depth synchronously to in-process callers — safe given the one-container/one-process design, but the doc never states the queue's API.",
+    "The PI extension API actually delivers the twelve event names listed in §3.2; the table can only be vetted against that list since no PI API reference is in evidence."
+  ],
+  "refutations": [
+    "CC48's table includes `tool_execution_end`, which is not in the §3.2 subscription list (DESIGN.md:65 lists `tool_call`, `tool_result` only). Putting an unsubscribed event name into the normative mapping recreates the exact name-drift class this fix exists to kill — either §3.2 gains the subscription or the table drops the row.",
+    "CC48's table is not the 'full mapping table incl. turn/agent/session lifecycle events' the branch demands: it omits session_start, agent_start, agent_end, turn_start, turn_end, and leaves the before_agent_start→agent_start vs subscribed agent_start double-production unresolved — the table as recommended still emits two agent_start rows per agent.",
+    "'Byte caps execute in the PI extension AND authoritatively at ingest' understates the extension-side work: caps must run at enqueue time (before the ≤500-event ring buffer) to bound emitter memory — the actual G3 harm vector — and per-field caps alone bound neither per-event size nor the 4MB batch, so a per-event ceiling plus a batch-assembly byte budget are required, none of which the recommended answer mentions.",
+    "'The tailer ... enqueues directly into the writer queue' is the wrong layer: DESIGN.md:156 places Zod validation and normalization in the ingest handler and DESIGN.md:273 places scrubbing at write time, so queue-direct enqueue exempts tail rows from validation, scrubbing, and caps. The fix must specify a shared ingest pipeline function used by both HTTP handlers and the tailer, and relocate scrub+cap into it.",
+    "The recommended answer is silent on the dumb shim's server-side consequence: without a declared max body size and 413-and-count policy on POST /api/ingest/cc, 'authoritative at ingest' degenerates to field-level caps applied only after buffering an unbounded request body."
+  ],
+  "follow_up_questions": [
+    "Which component owns production of kind=error — CC tail API-error lines, a PI extension error event, or ingest-synthesized — given §6.1 consumes a 'terminal API-error event' (DESIGN.md:173) that no §4.3 mapping produces?",
+    "Does the PI runtime expose thinking content at message_end (making the extension the thinking producer), or should thinking be marked reserved-for-parser-rev in §4.2?",
+    "Is the 4MB batch cap a transport-level request limit (pre-parse) or a post-parse sum-of-payloads budget, and what are the explicit max-body + 413 behaviors for /api/ingest/cc and /api/ingest/pi?",
+    "What chunk size does the initial-scan loop use between writer-queue depth checks, and is the pause checked per file or per chunk?"
+  ],
+  "open_unknowns": [
+    "The actual PI extension event vocabulary beyond the §3.2 list (e.g. whether anything like tool_execution_end exists) is not in evidence; the mapping table can only be validated against DESIGN.md:65.",
+    "Whether the 30s heartbeat travels as a normal envelope through POST /api/ingest/pi (kind=heartbeat in the batch) or via some side channel is unstated at DESIGN.md:78 — it affects both the mapping table's synthesized-row and the status machine's activity predicates (the latter is B-status-machine territory)."
+  ]
+}

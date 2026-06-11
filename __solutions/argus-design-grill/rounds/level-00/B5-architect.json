@@ -1,0 +1,129 @@
+{
+  "persona": "architect",
+  "question_id": "B5",
+  "answer": "The capture plane is internally consistent at the bones — three transports converging on one canonical envelope and one ingest door — but the normative mapping layer (§4.3) and two interface sentences drifted from those bones. All four findings are confirmed against the text; each has a recoverable intent. (1) '1:1 by name' is a false sentence describing a true structure. The kind enum is deliberately source-NEUTRAL — PreToolUse and tool_call both land on tool_start — which is exactly what lets one UI and one status machine sit over two agent runtimes; by-name identity for PI was therefore never structurally possible, and the sentence is a leftover from a draft that planned to adopt PI's names wholesale. Adopt CC48's (a) — an explicit table covering all 12 §3.2 subscriptions — with two amendments: drop 'tool_execution_end' (that name appears nowhere in this design; importing unsubscribed names is the drift class under repair), and do not write 'thinking blocks→thinking' until a producer is shown — nothing in §3.2 or either parser union carries thinking content. Mark thinking RESERVED in §4.2, map branchSummary→branch_nav (the one producer that exists), and assign the still-unmapped PI tail line types (message{user}, bashExecution, thinking_level_change). The durable fix is class-level, not instance-level: §4.3 becomes a checked table with an exhaustiveness test in verify.bat — every enum kind has at least one producer or an explicit reserved marker, and every subscription/parser line type has exactly one mapping row. permission_decision exhibits the same disease (consumed by §6.1, produced by no mapping), which proves this needs a mechanical invariant, not better proofreading. (2) G3's 'byte-capped' compressed a pipeline property onto the word 'emitters'. The envelope spec already points capping at §11.3, and §11.3 phrases caps as a property of what is STORED — capping was conceived at the pipeline boundary, not in the shim. Adopt CC48's (b) with one emphasis: the CC shim stays verbatim-dumb (a truncating shim is a parsing shim; that is how 200ms shims grow bugs), ingest caps are authoritative, and the PI extension truncates before batching not as wording hygiene but because its ≤500-event ring-buffer is a memory bound inside the observed process — uncapped payloads void that bound, which is a genuine G3 violation. Reword G3 to 'pipeline byte-capped (authoritative at ingest; PI extension pre-caps)'. Against 'all cheaply fixable': this item is small runtime work (HTTP body limit, truncation pass, over-cap response semantics), not a doc edit. (3) Tailer backpressure: the intended transport is direct in-process enqueue, and the doc nearly says so — K7 places the tailer 'not in request path'; HTTP-to-self would reinsert it into the request path for zero benefit. Adopt CC48's (c): the tailer enqueues directly into the single writer queue; the 503/Retry-After sentence governs HTTP emitters only. Hysteresis is right, but the '<5k resume' constant is NEW design — the doc specifies only the pause side — so it enters the doc as a decision with rationale, and queue depth should be surfaced at /healthz. One sizing interaction the fix must carry: the queue bound is denominated in events while the caps are per-field bytes, so 10k queued events with 32KB-class payloads is roughly 320MB hot in one process; pair the authoritative caps with a byte-denominated (or dual) queue bound, or record it as an accepted risk.",
+  "claims": [
+    {
+      "claim": "§4.3's PI-push rule '1:1 by name' is false for at least 6 of the 12 §3.2 subscriptions: tool_call, tool_result, model_select, session_shutdown, session_compact, and message_end name no §4.2 kind; the enum's corresponding kinds are tool_start, tool_end, model_change, session_end, compaction, and assistant_message.",
+      "evidence": [
+        { "path_line": "DESIGN.md:114", "snippet": "PI extension: 1:1 by name (§3.2 list)" },
+        { "path_line": "DESIGN.md:65", "snippet": "Subscriptions: `session_start`, `session_shutdown`, `before_agent_start`" },
+        { "path_line": "DESIGN.md:65", "snippet": "`tool_call`, `tool_result`, `model_select`, `session_compact`." },
+        { "path_line": "DESIGN.md:109", "snippet": "user_prompt assistant_message thinking tool_start tool_end permission_request permission_decision" },
+        { "path_line": "DESIGN.md:109", "snippet": "task_update compaction model_change branch_nav error heartbeat custom" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The kind enum is source-neutral by construction — CC and PI events with different native names map onto the same kinds — so by-name identity for PI push was never structurally achievable; the defect is the sentence, not the mapping architecture.",
+      "evidence": [
+        { "path_line": "DESIGN.md:112", "snippet": "PreToolUse→tool_start · PostToolUse→tool_end(status=ok)" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Kinds thinking and branch_nav have no producing rule anywhere in §4.3, while parsers/pi.ts declares branchSummary, thinking_level_change, bashExecution, and message{user} line types that the PI-tail mapping never assigns — orphan kinds on one side, orphan producers on the other.",
+      "evidence": [
+        { "path_line": "DESIGN.md:109", "snippet": "compaction model_change branch_nav error heartbeat custom" },
+        { "path_line": "DESIGN.md:74", "snippet": "`parsers/pi.ts` (v3 session format: session/model_change/thinking_level_change/message{user|assistant|toolResult|bashExecution|custom|branchSummary|compactionSummary})" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "G3 attributes byte-capping to the emitters, but neither emitter contract contains a truncation step: the shim pipeline is read→wrap→POST→exit and forwards stdin verbatim, and the extension's delivery spec is queue/batch/abort/ring-buffer only.",
+      "evidence": [
+        { "path_line": "DESIGN.md:14", "snippet": "emitters are fire-and-forget, always-exit-0, byte-capped" },
+        { "path_line": "DESIGN.md:59", "snippet": "read stdin fully → wrap as envelope → `fetch POST http://127.0.0.1:27487/api/ingest/cc` with `AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally" },
+        { "path_line": "DESIGN.md:60", "snippet": "The shim forwards stdin verbatim as `payload`" },
+        { "path_line": "DESIGN.md:66", "snippet": "Delivery: in-memory queue, batch ≤50 events or 500ms" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design itself already locates payload capping at the pipeline/storage boundary rather than in emitters: the envelope field is annotated 'byte-capped per 11.3', and §11.3 phrases the caps as a property of what is stored — internal support for rewording G3 instead of adding shim logic.",
+      "evidence": [
+        { "path_line": "DESIGN.md:98", "snippet": "\"payload\": { \"raw, source-shaped JSON (byte-capped per 11.3)\" }" },
+        { "path_line": "DESIGN.md:271", "snippet": "prompts, tool args/results stored with byte caps — text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The PI extension's own delivery bounds make emitter-side truncation load-bearing rather than cosmetic: the ≤500-event ring-buffer is a memory bound inside the observed PI process, and without per-payload caps that bound is unbounded in bytes — a direct G3 exposure in the process G3 most protects.",
+      "evidence": [
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest)" },
+        { "path_line": "DESIGN.md:14", "snippet": "emitters are fire-and-forget, always-exit-0, byte-capped" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The tailer's backpressure interface is unspecified as written: §5.2's backpressure sentence is HTTP-shaped (503, Retry-After) yet also governs the in-process tailer, and §3.3 says only that the tailer 'emits the SAME canonical envelopes' without naming a transport.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`" },
+        { "path_line": "DESIGN.md:156", "snippet": "tailer pauses and resumes — it can always catch up later from files" },
+        { "path_line": "DESIGN.md:75", "snippet": "The tailer emits the SAME canonical envelopes as push paths, marked `ingest_path: \"tail\"`." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The intended tailer transport is direct in-process enqueue: the tailer runs inside the server process, and K7's mechanism note places it 'not in request path' — routing it through HTTP-to-self would reinsert it into the request path that note explicitly disclaims.",
+      "evidence": [
+        { "path_line": "DESIGN.md:71", "snippet": "Runs inside the server process." },
+        { "path_line": "DESIGN.md:317", "snippet": "tailer runs on its own error-bounded interval loop, not in request path" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Backpressure hysteresis is half-specified: the pause side (>10k) is the only threshold in the document; no resume condition is stated anywhere, so 'pauses and resumes' has an undefined resume trigger.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`" },
+        { "path_line": "DESIGN.md:156", "snippet": "tailer pauses and resumes — it can always catch up later from files" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The queue bound and the byte caps are denominated in different units, which any byte-cap fix must reconcile: a 10k-EVENT writer-queue bound combined with ≤32,000-byte capped fields admits on the order of 320MB+ of queued payload in one process, so the event-count bound alone does not deliver G3's protection for the collector.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "ALL inserts go through one serialized writer queue in the server process" },
+        { "path_line": "DESIGN.md:156", "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`" },
+        { "path_line": "DESIGN.md:271", "snippet": "prompts, tool args/results stored with byte caps — text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The producerless-kind defect is a class, not four instances: permission_decision is consumed by the §6.1 status machine but produced by no §4.3 rule (CC hooks map only the request side) — so the repair should be a mechanical exhaustiveness check between enum, mapping tables, and parser unions, enforced in verify.bat, not a one-time table edit.",
+      "evidence": [
+        { "path_line": "DESIGN.md:109", "snippet": "user_prompt assistant_message thinking tool_start tool_end permission_request permission_decision" },
+        { "path_line": "DESIGN.md:169", "snippet": "permission_request with no matching permission_decision/tool_end for the same call_id yet" },
+        { "path_line": "DESIGN.md:112", "snippet": "PermissionRequest→permission_request" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "§4.2's 24-kind enum is the closed v1 storage vocabulary, and its source-neutrality (one enum shared by CC and PI) is intentional — supported by both sources mapping into shared kinds, though never stated as a principle.",
+    "§3.3's 'emits the SAME canonical envelopes' (DESIGN.md:75) speaks to envelope SHAPE, not transport — the sentence was written to guarantee schema unity across paths.",
+    "The ≤4MB 'batch request' cap (DESIGN.md:271) is intended to be enforced server-side at the ingest endpoints, though the enforcement point is never named.",
+    "The PI extension owns envelope construction, so it can truncate payloads before POST without violating any verbatim-forwarding contract — verbatim forwarding is specified only for the CC shim (DESIGN.md:60)."
+  ],
+  "refutations": [
+    "CC48's proposed table introduces 'tool_execution_end', an event name that appears nowhere in DESIGN.md — §3.2 subscribes to tool_call/tool_result only (DESIGN.md:65). Importing an unsubscribed name into the normative table recreates the exact name-drift class under repair; the table must enumerate exactly the 12 subscribed events.",
+    "CC48's 'thinking blocks→thinking' row has no producer in evidence: §3.2 subscribes to no thinking-bearing event (DESIGN.md:65), parsers/cc.ts's line union lists no thinking type, and parsers/pi.ts has only thinking_level_change — a setting change, not content (DESIGN.md:74). After CC48's fix, `thinking` would remain producerless; either a real producer is cited or the kind is marked RESERVED in §4.2.",
+    "CC48's 'resuming <5k' is presented as part of the recovered design, but DESIGN.md:156 specifies only the >10k pause side; the resume watermark is a NEW decision that must enter the doc with its own rationale (e.g., half the pause threshold), not as restored intent.",
+    "CC48's 'all cheaply fixable' undersells the byte-cap item: making ingest caps authoritative requires runtime work — an HTTP body-size limit, a per-field truncation pass, and defined over-cap response semantics — plus the extension-side pre-cap that the ring-buffer's memory bound depends on. Small, but implementation, not editing."
+  ],
+  "follow_up_questions": [
+    "Should §4.2 annotate reserved kinds (thinking, and branch_nav until the branchSummary mapping lands), and should verify.bat gain a mapping-exhaustiveness test: every enum kind has ≥1 producer or a reserved marker, and every §3.2 subscription and parser line type has exactly one mapping row?",
+    "What kinds do the unmapped PI tail line types message{user}, bashExecution, and thinking_level_change map to (user_prompt, a tool pair, or custom)?",
+    "What does ingest return for a single over-cap event or a >4MB batch — 413 reject, or truncate-and-accept with a counter — and where is the body limit enforced (server config vs handler validation)?",
+    "Should the writer-queue bound be byte-denominated (or dual event+byte), and should queue depth be surfaced at /healthz alongside tailer.lagMs so the pause/resume behavior is observable?",
+    "When the tailer pauses under backpressure, is the pause a strict no-op on tail_state (resume from the identical byte offset, no skipped span), and is that covered by a test?"
+  ],
+  "open_unknowns": [
+    "No producer for kind `thinking` is identifiable anywhere in the document; whether PI message_end payloads or CC transcript assistant lines carry thinking blocks is outside this doc's evidence.",
+    "The tailer's resume watermark and the mechanism by which the tailer observes writer-queue depth are absent from the doc; any concrete resume constant (including CC48's <5k) is new design, not recovered intent.",
+    "The enforcement point and failure semantics of the ≤4MB batch cap (HTTP body limit vs validation layer; reject vs truncate-and-accept) are unstated.",
+    "Whether the PI extension API permits safe payload truncation before enqueue (without disturbing PI's own in-process message state) is outside the document's evidence."
+  ]
+}

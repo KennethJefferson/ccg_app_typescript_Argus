@@ -1,0 +1,209 @@
+{
+  "persona": "implementer",
+  "question_id": "B3",
+  "answer": "Not self-contained; falsifiable only in principle. The per-event arithmetic is genuinely small — resolve a pricing row, do a 4-term multiply-add, fold usage events into blocks: roughly ~50 LOC pricing, ~100 LOC block builder, ~40 LOC matcher. But three of the engine's four observable behaviors (block membership beyond the floor rule, model-to-price resolution, burn/projection) are either delegated to an external unversioned reference or absent, and the single falsifier — the $0.01 ccusage fixture — has unpinned inputs on both sides: no ccusage version, no statement that both tools price from the same table, no comparand scope (per block? corpus total?), no timezone or ts-vs-received_at anchoring for the floor. CC48's fixes are the right shape but underestimate ccusage-parity in four places: (d)'s burn formula (block_spend / elapsed-since-floored-start) is not ccusage's entry-anchored burn, so fix (d) contradicts fix (b)'s parity pin whenever the first event isn't at :00; (c)'s longest-prefix ladder is a different matcher than ccusage's exact+variant+substring resolution; (c)'s cost=NULL vanishes identically to $0 inside SUM-based rollups (sessions.cost_usd, /api/usage, /api/blocks) unless unpriced-ness is carried per aggregate, not just on a Status page; and two silent dollar-level parity breakers are missing from the fix list entirely — corpus-global message dedup (the design's declared money identity is per-session, while resumed/forked CC corpora repeat the same message under multiple session files) and UTC anchoring of hour floors on emitter ts. The real build cost is not the engine; it is the parity harness plus corpus curation (duplicate-bearing resumed sessions, subagent files, a [1m] model id, both cache-write TTL classes, an intentionally unpriced model) and the conformance details that make the $0.01 gate fail only for real reasons.",
+  "claims": [
+    {
+      "claim": "The reported/computed split is concretely buildable as written: §7 names the per-source rule, the envelope carries cost_usd + cost_source, and the events DDL hoists both columns — per-event CC cost is a 4-term multiply-add once a pricing row is resolved.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "PI: trust `usage.cost.total` from the runtime (cost_source=reported). CC: compute from usage tokens × `model_pricing` (cost_source=computed)."
+        },
+        {
+          "path_line": "DESIGN.md:103",
+          "snippet": "\"cost_usd\": null, \"cost_source\": \"reported|computed|null\" },"
+        },
+        {
+          "path_line": "DESIGN.md:129",
+          "snippet": "cost_usd REAL, cost_source TEXT, ingest_path TEXT,"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Block semantics are externally delegated, not self-contained: §7 states only the floor rule and outsources continuation/gap/active-block semantics to 'ccusage's published semantics' — an unversioned external reference that cannot be implemented from this document alone; the parity fixture is the de facto spec.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "blocks are 5-hour windows floored to the start of the hour of first activity, matching ccusage's published semantics"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The block floor's inputs are undefined on two axes the doc itself creates: it stores two clocks — emitter `ts` (ISO-8601, emitter clock) and server `received_at` (UTC strftime) — and never says which one feeds block assignment or that the hour floor is UTC-anchored; tail backfill makes this material because received_at-based blocks would collapse a month of ingested history into current blocks.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:95",
+          "snippet": "\"ts\": \"ISO-8601 ms (emitter clock)\","
+        },
+        {
+          "path_line": "DESIGN.md:126",
+          "snippet": "received_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),"
+        },
+        {
+          "path_line": "DESIGN.md:72",
+          "snippet": "an initial full scan ingests history within the same window (configurable up to all-time for backfill runs)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "model_pricing is keyed by `pattern` with no resolution algorithm (exact vs prefix vs substring, precedence among overlapping patterns, normalization steps), and the doc's only model-id normalization — the `[1m]` suffix — is applied solely to context_window resolution in §6.2, so an id like claude-fable-5[1m] misses pricing lookup unless an unstated strip/normalize step exists.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:146",
+          "snippet": "model_pricing(pattern TEXT PRIMARY KEY, in_per_mtok REAL, out_per_mtok REAL,"
+        },
+        {
+          "path_line": "DESIGN.md:177",
+          "snippet": "`[1m]` model-id suffix → 1,000,000; default 200,000"
+        },
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "CC: compute from usage tokens × `model_pricing` (cost_source=computed)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "An unknown-model fallback of cost=NULL (the recommended fix) silently disappears inside every rollup the doc already defines: sessions hoist a summed cost_usd REAL and /api/blocks reports a single spend figure; SQL SUM ignores NULLs, so a Status-page counter alone leaves Fleet cards, usage tabs and block spend rendering undercounted totals indistinguishable from complete ones — unpriced-ness must be carried per aggregate.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:138",
+          "snippet": "tok_in INT, tok_out INT, tok_cache_r INT, tok_cache_w INT, cost_usd REAL,"
+        },
+        {
+          "path_line": "DESIGN.md:207",
+          "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The parity gate is corpus-global but the only money-dedup identity the design declares is scoped inside one session_id — assistant messages by (session_id, message uuid/responseId) — so the same message materialized under two session files (resume/fork lineage) is counted twice by Argus while a globally-deduping reference implementation counts it once; nothing in §5.3 or §7 closes this, and it breaks the $0.01 gate on realistic corpora.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:161",
+          "snippet": "assistant messages by (session_id, message uuid/responseId), tool ends by (session_id, call_id)"
+        },
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Burn rate and projection are promised in two places (the API and the Usage card) with zero computation defined, while G4 brands the whole feature 'ccusage-parity 5h-block math' — the doc never scopes whether parity covers only spend or also the live burn/projection figures, leaving the headline guarantee untestable for half of /api/blocks' fields.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:207",
+          "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at"
+        },
+        {
+          "path_line": "DESIGN.md:231",
+          "snippet": "plus the 5h-block card: current block spend, $/h burn, projected end-of-block, resets-at countdown"
+        },
+        {
+          "path_line": "DESIGN.md:15",
+          "snippet": "cache-class-correct pricing, ccusage-parity 5h-block math, provenance label (reported/computed) on every dollar figure"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The falsifier itself has unpinned inputs: Argus prices from a vendored LiteLLM-derived snapshot while the test shells out to 'ccusage CLI' with no version pin and no statement that ccusage runs against the same pricing data — the fixture can therefore fail (or pass) on price-table drift rather than block math, and §11.2's zero-egress posture says nothing about the live pricing fetch a default ccusage invocation performs at test time.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "Pricing table seeded from a vendored LiteLLM-derived snapshot with per-cache-class rates"
+        },
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "(test is part of CI/`verify.bat`, with the fixture vendored)"
+        },
+        {
+          "path_line": "DESIGN.md:270",
+          "snippet": "the image makes NO outbound network calls at runtime (pricing vendored, fonts bundled, no telemetry, no update checks)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The cache-cost model is one rate per class with one write bucket — a single cache_w_per_mtok column and a single cache_write usage field — which is structurally too narrow if billed reality distinguishes write TTL classes (5m vs 1h): the schema cannot represent a TTL-split rate, so any corpus containing both classes prices them identically by construction, and §7's own cache wording covers read vs write only.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:147",
+          "snippet": "cache_r_per_mtok REAL, cache_w_per_mtok REAL, context_window INT, updated_at TEXT);"
+        },
+        {
+          "path_line": "DESIGN.md:102",
+          "snippet": "\"usage\": { \"input\": 0, \"output\": 0, \"cache_read\": 0, \"cache_write\": 0,"
+        },
+        {
+          "path_line": "DESIGN.md:187",
+          "snippet": "Cache classes priced separately (cache_read ≈ 10x cheaper than input; cache_write at its own rate)"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Pricing recomputation is specified only as a UI affordance ('on-demand (button), never silent') with no mechanics: it must rewrite cost_usd for cost_source=computed rows and rebuild session/agent/block rollups, which against the single serialized writer queue is a long-running bulk UPDATE with no stated batching or ingest-coexistence rule.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "every edit bumps `updated_at` and recomputation is on-demand (button), never silent"
+        },
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "Single writer: ALL inserts go through one serialized writer queue in the server process"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Falsifiability is the design's explicit mitigation strategy and the right instinct: K4 concedes computed CC pricing depends on the table and names the parity fixture, provenance labels and editable table as mitigations, and verify.bat runs the fixture — the defect is that the fixture's semantics, version, inputs and comparand are unwritten, not that the approach is wrong.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:314",
+          "snippet": "K4: CC pricing is computed (no costUSD in transcripts) — correctness depends on the pricing table; mitigations: ccusage parity fixture, provenance labels, editable table."
+        },
+        {
+          "path_line": "DESIGN.md:260",
+          "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke"
+        }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "External-tool semantics asserted from implementation knowledge, not the snapshot: ccusage floors blocks on UTC hours, opens a new block when an entry lands past block end or after a >=5h inactivity gap, anchors burn rate to the active block's actual entry span (not the floored start), dedups globally by message-id + request-id hash, and supports offline/pinned pricing. All must be re-verified against the pinned version when the fixture is built.",
+    "Real Claude Code corpora contain the same assistant message under more than one session file (resume/fork/compaction lineage), which is what makes corpus-global dedup load-bearing for parity.",
+    "Current Anthropic billing differentiates 5m vs 1h cache-write rates and CC usage payloads can expose a cache_creation TTL breakdown; if true, the single cache_write bucket is lossy at ingest time, not just at pricing time.",
+    "Model ids carrying the `[1m]` suffix (e.g. claude-fable-5[1m]) appear verbatim in transcript model fields, as §6.2 implies by special-casing the suffix for context windows.",
+    "The parity corpus is CC-only because ccusage reads only Claude Code data; PI-reported (cost_source=reported) spend is outside parity scope by construction."
+  ],
+  "refutations": [
+    "Fix (d) is not ccusage-parity: burn = block_spend / elapsed-since-floored-block-start counts up to 59 minutes of pre-first-event dead air, while ccusage anchors burn to the active block's actual entry span. As written, (d) contradicts (b)'s parity pin whenever the first event isn't at :00 — either adopt the pinned ccusage burn definition or explicitly scope G4's parity to spend only.",
+    "Fix (a) is necessary but not sufficient: ts<block_end reproduces membership, but the endpoint's observable outputs also depend on active-block selection and gap handling (which block is 'current', what resets_at means after a long gap). Those semantics must be transcribed into §7 at pin time, not cited.",
+    "Fix (b) pins the wrong half alone: pinning the ccusage version without pinning its pricing input still compares two price tables. The fixture must run ccusage in offline/pinned-pricing mode seeded from the SAME vendored LiteLLM-derived snapshot Argus ships, and the fixture README must record both pins plus the regeneration command.",
+    "Fix (c)'s exact-then-longest-prefix ladder is a different matcher than ccusage's resolution (exact plus provider/variant-prefix plus substring fallback); any divergence on a corpus model id surfaces as a parity diff. The matcher needs a conformance assertion against the pinned ccusage's resolution for every distinct model id in the corpus, plus stated normalization (strip `[1m]`, strip provider prefix, case-fold) — and the corpus must deliberately include a `[1m]` id and an unpriced id.",
+    "Fix (c)'s 'never silently $0' is not achieved by a Status counter: NULL costs vanish identically to $0 inside SUM-based rollups (sessions.cost_usd, agents.cost_usd, /api/usage groups, /api/blocks spend). Every aggregate needs an unpriced_count or has_unpriced flag plumbed through schema, API and UI badge — work the fix omits.",
+    "The fix list omits the two largest silent parity breakers entirely: (i) corpus-global message dedup — the design's declared money identity is per-(session_id, message uuid), so duplicated messages across resumed/forked session files double-count in Argus but not in ccusage; (ii) UTC anchoring and the ts-vs-received_at decision for hour floors. It also leaves the $0.01 tolerance unscoped — it should be asserted per block and per model row (failures localize), not as one corpus total."
+  ],
+  "follow_up_questions": [
+    "Does /api/blocks 'spend' include PI-reported (cost_source=reported) dollars? If yes, which subset is the parity fixture asserted over, and how does the UI label a mixed-provenance block total?",
+    "Which timestamp drives block assignment for tail-backfilled rows — emitter ts or server received_at — and is the hour floor UTC-anchored?",
+    "What exactly does the recompute button rewrite (events.cost_usd in place vs a derived cost ledger), and how does that bulk UPDATE coexist with the single-writer ingest queue at the 1M-row scale §13 budgets for?",
+    "Is burn/projection inside or outside G4's 'ccusage-parity 5h-block math' guarantee?",
+    "Does the vendored fixture corpus include resumed-session duplicate files, subagent JSONL, both cache-write TTL classes, a [1m]-suffixed model id, and an intentionally unpriced model?"
+  ],
+  "open_unknowns": [
+    "The pinned ccusage version's exact gap-block / active-block / burn semantics — these must be transcribed into §7 when the pin is chosen; until then the algorithm is unwritable.",
+    "Whether ccusage at the pinned version prices 5m vs 1h cache writes differently; if it does, the single cache_w_per_mtok column cannot reach parity on corpora containing 1h writes.",
+    "Whether the vendored LiteLLM-derived snapshot represents long-context ([1m]) premium tiers; flat per-model rates may diverge from billed reality even when ccusage parity passes, since both tools would share the same blind spot.",
+    "Whether PI's self-reported cost.total uses a price basis consistent with the vendored snapshot — mixed reported+computed aggregates can disagree with an all-computed view of the same tokens, which affects any view summing across sources."
+  ]
+}

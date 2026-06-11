@@ -1,0 +1,155 @@
+{
+  "persona": "architect",
+  "question_id": "B11",
+  "answer": "Split the question the way the design does: WORK — CPU, memory, queue depth, per-event bytes — and GROWTH — rows on disk. Work is bounded everywhere, and bounded with a philosophy, not a scattering of constants. Walk the pipeline: emitters self-cap (the shim aborts at 1500ms and exits 0 unconditionally, 59; the PI extension batches ≤50/500ms and degrades to a ≤500-event drop-oldest ring, 66; and the single biggest unbounded source in the ecosystem — message_update, the documented O(N²) firehose — is excluded at subscription time, 65); ingest sheds at a 10k queue with 503 + Retry-After (156); the write path flushes in bounded transactions of ≤200/50ms (156); the tailer's cold start is mtime-windowed to 30 days with all-time backfill demoted to an explicit, progress-reported maintenance action (72, 286), and its steady state reads byte deltas, not files (73); the UI caps its live buffer at 1,000 rows, holds the pulse chart at O(60) regardless of rate, and virtualizes the rest (282, 298). The two most expensive resource classes an observability tool can consume are excluded by construction — zero LLM calls, zero egress (272, 270) — Argus never burns the resources it meters; that is G3 made structural (14). And what I will defend hardest: the shedding is durability-aware, not uniform. Push emitters drop-and-continue because files are the durable log and the tailer closes the gap automatically (156, 279); the tailer itself never drops — it pauses and resumes, because it alone can re-read. Loss is permitted only where loss is recoverable. That is a bound with a justification, which is what 'bounded by design' should mean. GROWTH is the deliberate exception, and I defend the decision while conceding the visibility defect. Retention off by default (153) is not an unfinished chore: 'history is the product' is the literal text, and the product text agrees — G1 sells history (12), G2's zero-config value IS backfilled history (13), and Usage ships an 'All' date-range chip (231) that auto-pruning would silently hollow out. More, the design has a consistent destruction ethic: ARGUS_RETENTION_DAYS is opt-in (263), prune is an explicit auth-gated endpoint (153, 211), clean.bat preserves the volume (256), teardown is choice-gated and announces 'DESTROYS event history' (257), and 12.7 names teardown 'the only intentional destroyer' (285). Auto-pruning by default would make the system itself the unintentional destroyer of the thing it exists to keep — so no, never by default; deletion stays a user decision. Per-unit growth IS bounded — byte caps 32k/16k/32k/4MB (271), hashes-not-bodies boot snapshots (65), 'events + bounded excerpts' with depth left in source JSONL (22) — so disk grows linearly in event count with a capped constant; the unbounded axis is rows, and rows are the user's data, not the system's waste. Now the concessions, with a correction to the branch first: 'DB growth is never surfaced or estimated anywhere' is half-true. DB size is ALREADY a designed Status readout (232). What is genuinely missing is the derivative — rate and projection — and the §13 1M-row fixture (300), which the design itself leans on as its scale warrant ('targets in §13 make this fine at local scale', 180), is a capacity point with no time dimension attached: with retention off, crossing it is scheduled by usage rate, and nothing in the doc connects the two. So I accept CC48's surfacing fix with four refinements. (1) Extend the existing readout rather than inventing a surface, and make it volume-level, because everyone missed the multiplier: 12.7's daily VACUUM INTO keep-7 (285) parks up to seven full compacted copies of the unbounded DB in the same argus-data volume (247) — 'DB size' can understate the real footprint by roughly 8x, pruned events persist in backups for up to 7 days after a prune, and the daily backup job is itself the one scheduled task whose cost grows without bound (a full-DB copy, daily, forever). (2) Anchor the projection to the design's own tested point — days-to-1M-rows at measured rate — not 'growth/month'; that converts a static fixture into a live capacity gauge that inherits an enforcement story instead of inventing a calendar unit. (3) No invented constants in the docs: 'a heavy day ≈ tens of MB' is not derivable from this document — it states per-field caps (271) and a row-count test point (300), never an events/day distribution — and this product's entire stance is provenance-labeled numbers (15). Measure events/day via meta counters (149), display it labeled computed; the docs state only the evidenced caps and the tested point. (4) Keep the prune affordance on Status as a link to the existing v1 endpoint (211) — the rich retention/pruning UI is explicitly Phase 2 D-J (307), a boundary drawn on purpose. Finally, the defects nobody named: §12 promises 'mechanism, not hope' (277) yet contains no disk-exhaustion mode — volume-full is the terminal state of the one unbounded axis, and its behavior (SQLITE_FULL on insert? VACUUM INTO failing first, since it needs roughly the DB's size in free space?) is unwritten; the 5s status sweep (168) is the one recurring compute loop whose working-set bound is never stated; and prune's text deletes events but says nothing about the §5.3 dedup side index (161) or what Usage 'All' renders for pruned ranges. Net: work bounded with a defensible, durability-aware philosophy; disk unbounded on purpose and per-unit capped; the fixes owed are visibility (volume-level size, measured rate, projection to the tested envelope) and one missing failure mode — all section-level edits, no redesign.",
+  "claims": [
+    {
+      "claim": "Every compute/memory stage of the pipeline carries an explicit ceiling with a defined shed behavior: ingest queue capped at 10k with 503 backpressure, write transactions bounded at ≤200 events or 50ms, the PI emitter bounded by batch caps and a drop-oldest ring, the CC shim bounded by a hard abort and unconditional exit, and the UI bounded by a 1,000-row live buffer with O(60) chart buckets — work is bounded by design at every hop.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`" },
+        { "path_line": "DESIGN.md:156", "snippet": "queue flushes in transactions of ≤200 events or 50ms" },
+        { "path_line": "DESIGN.md:66", "snippet": "batch ≤50 events or 500ms" },
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest)" },
+        { "path_line": "DESIGN.md:59", "snippet": "`AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally" },
+        { "path_line": "DESIGN.md:282", "snippet": "UI caps live buffer at 1,000 rows (older virtualized out / fetched on scroll); pulse chart buckets are O(60) regardless of rate." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The shedding policy is durability-aware rather than uniform — push emitters are allowed to drop precisely because files are the durable log and the tailer gap-fills automatically, while the tailer never drops, only pauses and resumes: loss is permitted exactly where loss is recoverable, which is the design rationale that makes the bounds safe rather than lossy.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "(emitters drop-and-continue by design; tailer pauses and resumes — it can always catch up later from files)" },
+        { "path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tailer work is bounded in both regimes: cold start is mtime-windowed to 30 days by default with all-time backfill demoted to an explicit maintenance action with progress reporting, and steady state reads incremental byte offsets rather than whole files — the default never self-inflicts an unbounded scan.",
+      "evidence": [
+        { "path_line": "DESIGN.md:72", "snippet": "only files with mtime within `ARGUS_TAIL_WINDOW_DAYS` (default 30) are watched" },
+        { "path_line": "DESIGN.md:286", "snippet": "initial scan window-limited (30d default); backfill beyond window is an explicit maintenance action with progress reporting." },
+        { "path_line": "DESIGN.md:73", "snippet": "on change, read from stored byte offset" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Per-event growth is bounded at the source even though event count is not: field-level byte caps (text ≤32,000, args ≤16,000, results ≤32,000, batch ≤4MB), exclusion of the one O(N²) event stream at subscription time, hashes-instead-of-bodies for boot snapshots, and the declared posture that deep content stays in source JSONL while Argus stores bounded excerpts — so disk growth is linear in events with a capped constant, not payload-unbounded.",
+      "evidence": [
+        { "path_line": "DESIGN.md:271", "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" },
+        { "path_line": "DESIGN.md:65", "snippet": "NEVER `message_update`, the documented O(N²) firehose" },
+        { "path_line": "DESIGN.md:22", "snippet": "Argus stores events + bounded excerpts." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Argus bounds its own consumption of the two most expensive resource classes by construction — it never calls an LLM and makes no outbound network calls at runtime — so the observer cannot burn the tokens or bandwidth it meters; this is the G3 harmlessness commitment applied to the system's own work, not just to the observed agents.",
+      "evidence": [
+        { "path_line": "DESIGN.md:272", "snippet": "Argus never calls an LLM." },
+        { "path_line": "DESIGN.md:270", "snippet": "the image makes NO outbound network calls at runtime" },
+        { "path_line": "DESIGN.md:14", "snippet": "the system makes zero LLM calls and zero external network calls by default" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Retention-off-by-default is product-definitional, not an unfinished chore: the retention line itself states the reason ('history is the product'), G1 promises history as a headline deliverable, G2's zero-config value proposition IS backfilled history, and the Usage view ships an 'All' date-range chip — a default auto-prune would silently hollow out surfaces the design explicitly sells.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "Retention: none by default (history is the product)" },
+        { "path_line": "DESIGN.md:12", "snippet": "live state, history, cost" },
+        { "path_line": "DESIGN.md:13", "snippet": "the deck shows history + liveness" },
+        { "path_line": "DESIGN.md:231", "snippet": "date-range chips (Today/7d/30d/All)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "No-auto-prune is one instance of a consistent destruction ethic that runs through the whole design: retention is an opt-in env knob, prune is an explicit auth-gated endpoint, clean.bat deliberately keeps the volume, teardown.bat is the only intentional destroyer and is confirm-gated with an explicit warning — every byte-destroying act in the system is user-initiated, labeled, and gated, so a silent default deleter would break the design's own invariant.",
+      "evidence": [
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_RETENTION_DAYS` (off)" },
+        { "path_line": "DESIGN.md:153", "snippet": "`ARGUS_RETENTION_DAYS` env + \"Prune now\" maintenance endpoint" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune" },
+        { "path_line": "DESIGN.md:256", "snippet": "(image; volume kept)" },
+        { "path_line": "DESIGN.md:257", "snippet": "(DESTROYS event history; says so)" },
+        { "path_line": "DESIGN.md:285", "snippet": "teardown.bat is the only intentional destroyer and says so." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The branch premise 'DB growth is never surfaced or estimated anywhere' is overstated: current DB size is already a designed readout on the Status view. What is genuinely absent is the derivative — events/day rate and any forward projection — so the correct fix extends an existing surface (Status already owns capacity-adjacent readouts, and the meta table already declares counters) rather than introducing a new one.",
+      "evidence": [
+        { "path_line": "DESIGN.md:232", "snippet": "DB size, schema_rev, pricing table staleness" },
+        { "path_line": "DESIGN.md:149", "snippet": "-- schema_rev, install ids, counters" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The §13 1M-row fixture is the design's own scale warrant — §6.3 explicitly leans on §13 targets to justify computing aggregates by indexed query — but it is a capacity point with no time dimension: with retention off by default, crossing 1M rows is scheduled by usage rate, and nothing in the document connects measured rate to time-to-envelope. Surfacing days-to-1M-at-current-rate converts the static tested point into a live capacity gauge.",
+      "evidence": [
+        { "path_line": "DESIGN.md:300", "snippet": "DB: events table at 1M rows must keep Fleet/Usage queries <100ms (indexes above) [test, synthetic 1M fixture]." },
+        { "path_line": "DESIGN.md:180", "snippet": "(no materialized views in v1; targets in §13 make this fine at local scale)" },
+        { "path_line": "DESIGN.md:153", "snippet": "Retention: none by default" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The backup mechanism amplifies the unbounded-disk exposure and is missing from both the branch's accounting and CC48's fix: daily VACUUM INTO with keep-7 places up to seven full compacted copies of the unbounded DB inside the same argus-data volume, so a DB-file-only size readout can understate the volume footprint by roughly 8x; pruned events persist in backups for up to 7 days after a prune; and the daily backup is the one scheduled job whose cost (a full-DB copy) grows without bound as history accumulates.",
+      "evidence": [
+        { "path_line": "DESIGN.md:285", "snippet": "WAL + daily `VACUUM INTO /data/backup/argus-<date>.db` (keep 7)" },
+        { "path_line": "DESIGN.md:247", "snippet": "volumes: `argus-data:/data`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Disk exhaustion is the missing §12 entry: the section header promises a mechanism for every failure mode, and the nearest entry (12.7) covers corruption/loss, not volume-full — yet volume-full is the terminal state of the design's one deliberately unbounded axis, made nearer by backups sharing the volume, and the document specifies no behavior for insert failures or for VACUUM INTO when free space is insufficient.",
+      "evidence": [
+        { "path_line": "DESIGN.md:277", "snippet": "## 12. Failure modes & recovery (each with mechanism, not hope)" },
+        { "path_line": "DESIGN.md:285", "snippet": "12.7 DB corruption/loss: WAL + daily" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Even maximal opt-in retention leaves deliberate growth floors the doc should own explicitly: prune deletes events but keeps session rollup rows forever (the product's permanent index — tiny rows, intentional), while the §5.3 dedup side index and tail_state rows are never mentioned in any prune or cleanup path — the prune affordance's scope is defined for one table only.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "keep session rollup rows forever" },
+        { "path_line": "DESIGN.md:161", "snippet": "via UPSERT on those keys held in a side index table" },
+        { "path_line": "DESIGN.md:148", "snippet": "tail_state(path TEXT PRIMARY KEY, byte_offset INT, size INT, mtime INT, head_sha TEXT);" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The status machine's 5s timer sweep is the one recurring compute loop whose working set has no stated bound: the doc says it is evaluated on every event insert plus a 5s sweep, but never says whether the sweep scans only live/recent sessions or every session row ever stored — under no-retention defaults, an unbounded sweep set would make periodic work grow with total history.",
+      "evidence": [
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep." }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "The ~8x footprint multiplier treats each VACUUM INTO output as comparable in size to the live DB (compacted, so at most live size) with all 7 retained copies coexisting at steady state — an upper-bound characterization, not a measured number.",
+    "Line 232's 'DB size' is read as the live database file readout, not total volume usage; the doc does not define its scope, which is exactly why the volume-level refinement is needed rather than assumed present.",
+    "The meta table's declared 'counters' (DESIGN.md:149) can carry events/day rate metrics; the doc names counters without enumerating them, so using them for rate measurement is an extension of an existing mechanism, not a new table.",
+    "A days-to-1M-rows projection presumes roughly stationary local usage; it is a display heuristic to be provenance-labeled 'computed', not a guarantee.",
+    "The subject is a pre-code design document; 'bounded' is judged against stated mechanisms and stated tests, not measured runtime behavior."
+  ],
+  "refutations": [
+    "The branch's verified-evidence framing 'DB growth is never surfaced or estimated anywhere' is half-wrong on the first half: DESIGN.md:232 already places 'DB size' on the Status view as a designed readout. What is absent is the derivative — rate and projection — so the defect is one step of follow-through on an existing surface, not a missing surface. Precision matters because it changes both the cost of the fix and the verdict: the design already accepted the obligation to show the number; it stopped short of making the number actionable.",
+    "CC48's 'projected growth/month' anchors the projection to an arbitrary calendar unit the design never uses; the design's own warrant for query-time aggregation at local scale is the §13 1M-row tested point (DESIGN.md:300, leaned on at DESIGN.md:180). The projection should be days-to-tested-envelope at measured rate — that converts the static fixture into a live capacity gauge and inherits the [test] enforcement story instead of inventing a new denominator.",
+    "CC48's 'docs state the expected volume envelope (rough math: a heavy day ≈ tens of MB)' would publish constants not derivable from the document: the doc states per-field byte caps (DESIGN.md:271) and a row-count test point (DESIGN.md:300) but no events/day distribution. The product's stance is provenance-labeled numbers (DESIGN.md:15); shipping guessed MB/day in docs violates the ethos the product sells. The right form: docs state only the evidenced caps and the tested point; the deck displays measured events/day (meta counters, DESIGN.md:149) and a projection labeled computed.",
+    "Both the branch's bounded/unbounded inventory and CC48's fix stop at the DB file and miss the multiplier: 12.7's daily VACUUM INTO keep-7 (DESIGN.md:285) parks up to seven full compacted copies of the unbounded DB in the same argus-data volume (DESIGN.md:247). A DB-file-only readout can understate the real footprint by ~8x, pruned events persist in backups for up to 7 days, and the daily full-DB copy is the one scheduled job whose work grows without bound. Any surfacing fix that is not volume-level (DB + WAL + backups) reports a number that lies.",
+    "CC48's 'plus the prune affordance' on the Status page, read as a full retention control, collides with the design's own phasing: the retention/pruning UI is explicitly deferred as Phase 2 D-J (DESIGN.md:307), while v1 deliberately ships only the env knob and the auth-gated endpoint (DESIGN.md:153, DESIGN.md:211). The v1-consistent move is Status displaying the metrics and linking the existing endpoint — surfacing without silently pulling a deferred feature forward across a boundary the design drew on purpose."
+  ],
+  "follow_up_questions": [
+    "Will §12 gain a disk-exhaustion entry — what does ingest return on SQLITE_FULL (the same 503 valve or a distinct degraded state), and does the daily VACUUM INTO check its free-space precondition (roughly one DB-size of headroom) before running?",
+    "Should the Status readout become volume-level — DB file + WAL + /data/backup + measured events/day + projected days-to-1M-rows, with the projection provenance-labeled 'computed' in line with G4's labeling discipline?",
+    "After a prune, what do the Usage tabs — especially the 'All' range chip — render for pruned periods: rollup-derived approximations, gaps, or an annotation? Concretely, do the §6.3 daily/model/app aggregates query the events table or the session rollups?",
+    "Does the 5s status sweep bound its working set (e.g., only sessions not in terminal done/error states, or only sessions with fresh liveness), and is there an eviction rule that keeps the sweep O(active) rather than O(history)?",
+    "Should prune cascade beyond events — dropping §5.3 side-index rows for pruned events and tail_state rows for files that have left the tail window — or is their growth accepted as negligible and stated as such?",
+    "Is the 1M-row fixture intended as v1's soft capacity envelope, and should §13 state expectations (or additional test points) at 5M/10M rows for users who never opt into retention?"
+  ],
+  "open_unknowns": [
+    "Behavior on volume exhaustion — SQLITE_FULL on insert, VACUUM INTO failure when free space is insufficient, ingest's response — §12 has no entry and the doc is silent.",
+    "Whether the 5s status sweep scans all stored sessions or only a bounded live/recent set (DESIGN.md:168 states the cadence, never the input set).",
+    "Which table the §6.3 aggregates query and therefore what Usage 'All' shows for pruned ranges after ARGUS_RETENTION_DAYS deletes events while keeping session rollups — evidence-silent.",
+    "Whether prune touches the §5.3 dedup side index or tail_state rows at all (DESIGN.md:153 defines prune scope for events only).",
+    "Actual events/day volume on this machine — no baseline exists anywhere in the doc, which is why the envelope must be measured at runtime rather than stated as constants in docs.",
+    "The IO/latency impact of the daily VACUUM INTO at multi-GB DB sizes on concurrent ingest (a full-DB copy through the same volume while the single-writer queue runs) — evidence-silent."
+  ]
+}

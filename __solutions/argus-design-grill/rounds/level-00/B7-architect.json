@@ -1,0 +1,101 @@
+{
+  "persona": "architect",
+  "question_id": "B7",
+  "answer": "The question conflates two layers the design deliberately separates — and the honest answer is that the separation is real and sound, but §8 never writes it down, so the published contract is incomplete. Intent first: events are the durable log, and events.rowid is the stream cursor precisely because server arrival order is the one total order we own (§12.6 leans on it to defeat clock skew). Session status was never conceived as log data — it is a derived projection ('Evaluated on every event insert + 5s timer sweep') whose inputs are themselves stored or re-observable, so the intended recovery path for session state was always recompute-via-snapshot, never replay. The tell is in the API itself: /api/snapshot is defined as 'fleet bootstrap' and pairs full session states with max rowid — that pairing only makes sense if the client algorithm is snapshot-then-stream — and §13 budgets initial Fleet paint from /api/snapshot, not from replay. So I accept CC48's framing wholesale: session state is snapshot-consistent, not replay-consistent; that IS the design. The defect is contractual: §8 puts argus.session on a stream whose stated resume semantics are rowid-based, implying a replayability those frames cannot have, and the two mechanisms the evidence names really are missing — a too-old-cursor signal (prune deletes event rows while keeping rollups, so a returning Last-Event-ID can dangle) and any slow-client policy beyond the ≤16-client budget. CC48's three fixes are the right, cheap shape; I amend three details (see refutations): (1) the (re)connect ordering must be stream-first — open /api/stream, receive argus.hello, buffer frames, fetch /api/snapshot, discard buffered argus.event frames with rowid ≤ snapshot.max_rowid, apply the rest — or the fix reintroduces a missed-window race; (2) POST /api/admin/prune should terminate live SSE connections so reset has exactly one code path (the reconnect path); (3) §8 must scope the id field: argus.session and argus.hello frames carry no SSE id (or echo the last event rowid), so Last-Event-ID can never advance past replayable data. With those, the contract closes for one paragraph of §8 plus a buffer constant — no new tables, no session-event log, no redesign.",
+  "claims": [
+    {
+      "claim": "§8 advertises one stream whose resume contract is rowid-based for everything on it: the cursor is events.rowid, resume is via Last-Event-ID/?since=, and rowid arrival order is the design's only stream ordering.",
+      "evidence": [
+        { "path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;" },
+        { "path_line": "DESIGN.md:123", "snippet": "rowid = global stream cursor (SSE id)" },
+        { "path_line": "DESIGN.md:284", "snippet": "ordering uses server rowid (arrival) for the stream" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "argus.session rides that same stream as a named event, so the contract as written implies it shares the rowid resume semantics.",
+      "evidence": [
+        { "path_line": "DESIGN.md:199", "snippet": "SSE: named events (event: argus.event / argus.session / argus.hello)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Session-state transitions can occur with no new event row — status is evaluated on a 5s timer sweep, and transitions like idle are driven purely by silence — so sweep-born argus.session frames have no rowid and cannot be replayed via Last-Event-ID resume. The premise of the question is confirmed.",
+      "evidence": [
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep." },
+        { "path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s) but no events for >60s" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Snapshot-then-stream was the intended bootstrap all along: /api/snapshot is defined as the fleet bootstrap carrying full session states plus max rowid, and the UI's paint budget is keyed to /api/snapshot, not to stream replay — CC48's 'snapshot-consistent' fix documents existing intent rather than adding architecture.",
+      "evidence": [
+        { "path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid" },
+        { "path_line": "DESIGN.md:298", "snippet": "initial Fleet paint ≤1s from /api/snapshot" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Pruning deletes event rows while keeping session rollups, so a returning client's rowid cursor can reference deleted history; the design defines no too-old-cursor behavior for the stream.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "delete events older than N days but keep session rollup rows forever" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The only SSE client provision in the design is a capacity/latency budget; no slow-client disconnect, send-buffer, or backpressure policy exists for the stream anywhere in the doc.",
+      "evidence": [
+        { "path_line": "DESIGN.md:297", "snippet": "≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Non-replayability of session frames loses no information by design: status is a pure projection of stored or re-observable inputs (events, CC registry liveness, PI heartbeat), so any client recovers exact current state by recomputation at the server via snapshot — the defect is a contract gap, not a data-loss hole.",
+      "evidence": [
+        { "path_line": "DESIGN.md:168", "snippet": "Inputs: events, CC registry liveness, PI heartbeat." }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "CC48's close-and-resync slow-client policy extends the design's existing philosophy of bounded buffers with shed-and-recover rather than unbounded queuing, already applied at the UI live buffer and the ingest queue.",
+      "evidence": [
+        { "path_line": "DESIGN.md:282", "snippet": "UI caps live buffer at 1,000 rows" },
+        { "path_line": "DESIGN.md:156", "snippet": "Backpressure: if queue >10k events, ingest returns 503" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Missed argus.event frames already have a non-SSE repair path (paged timeline queries plus the snapshot), so making session state snapshot-consistent closes the last recovery gap with mechanisms the API already has.",
+      "evidence": [
+        { "path_line": "DESIGN.md:205", "snippet": "GET /api/sessions/:id/events?kinds=&limit=&before_id=" },
+        { "path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid" }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "argus.session frames are emitted by the status evaluation (insert-time and sweep) on state change; the doc never states the emission policy (every sweep vs on-change).",
+    "Standard EventSource semantics apply: the browser auto-reconnects and sends Last-Event-ID from the last id-bearing frame it received, which is why scoping which frames carry an id is load-bearing.",
+    "The proposed 1MB per-client send-buffer cap is a new tunable with no anchor in the §13 budgets; any concrete bound satisfies the policy gap and the ruling should treat the number as a default, not as evidence-derived.",
+    "events.id monotonicity survives pruning because prune deletes only old rows, so max(rowid) is never deleted in normal operation — this is what keeps surviving cursors meaningful at all."
+  ],
+  "refutations": [
+    "CC48 fix (a) as worded — 'on every (re)connect the client MUST refetch /api/snapshot before applying live frames' — permits a lossy ordering: a client that fetches the snapshot before the stream is attached has no Last-Event-ID yet, so events committed between snapshot read and stream attach are silently skipped. The normative sequence must be stream-first: open /api/stream, receive argus.hello, buffer incoming frames, fetch /api/snapshot, discard buffered argus.event frames with rowid ≤ snapshot.max_rowid, apply the rest. Same outcome, race closed.",
+    "CC48 fix (b) covers stale cursors only at reconnect, leaving a second untested path for the ≤16 clients connected while POST /api/admin/prune runs. Simpler single-mechanism rule: prune terminates all live SSE connections, forcing every client through the snapshot path — reset:true then fires only on reconnect and there is exactly one resync code path to test.",
+    "The branch premise 'cannot be replayed via rowid Last-Event-ID resume' deserves one nuance in the ruling: nothing user-visible is lost by non-replayability, because every argus.session frame is a projection of stored inputs and the snapshot recomputes it exactly. The defect is contractual (§8 implies uniform resumability it cannot deliver), not a data-loss hole — so the remedy is the documented snapshot-consistency contract plus reset and slow-client mechanisms, not a session-event log or stream redesign."
+  ],
+  "follow_up_questions": [
+    "Which SSE id, if any, do argus.session and argus.hello frames carry — none (so Last-Event-ID only ever references replayable argus.event rows) or an echo of the triggering rowid? §8 line 200 currently scopes id to nothing.",
+    "Does POST /api/admin/prune close live SSE connections (single resync path), or must an in-band reset re-emit of argus.hello be added to the contract?",
+    "Should events.id be declared AUTOINCREMENT so a prune that empties the events table cannot let SQLite reuse rowids and silently alias old client cursors?",
+    "What is the argus.session emission policy — on-change only, or on-change plus a periodic keyframe as belt-and-braces against missed frames within a connection?",
+    "Does ?since= follow identical reset semantics to Last-Event-ID, and which wins when both are supplied?"
+  ],
+  "open_unknowns": [
+    "Whether argus.session/argus.hello frames carry an SSE id field at all — DESIGN.md:200 states 'id = events.rowid' without scoping it to argus.event; the doc is silent.",
+    "The argus.session emission cadence (every 5s sweep vs on state change only) — evidence-silent.",
+    "Server behavior when Last-Event-ID or ?since= references a pruned rowid — evidence-silent; CC48's reset:true is a proposal, not documented design.",
+    "Any slow-client handling on the SSE write path (buffer bound, close policy, write timeout) — evidence-silent beyond the ≤16-client budget at DESIGN.md:297.",
+    "Whether the §5.1 DDL's INTEGER PRIMARY KEY is intended as AUTOINCREMENT; without it, rowid reuse after a total prune is theoretically possible and the cursor contract never addresses it."
+  ]
+}

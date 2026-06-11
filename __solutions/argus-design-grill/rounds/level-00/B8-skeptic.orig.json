@@ -1,0 +1,255 @@
+{
+  "schema": "interview-answer",
+  "persona": "skeptic",
+  "question_id": "B8",
+  "round": 1,
+  "question": "Are the §13 performance budgets coherent and actually enforced?",
+  "verdict": "refuted",
+  "verdict_detail": "Double refutation. (1) The question answers NO on enforcement and ONLY-BY-CHARITY on coherence: the document is a self-declared draft, so every [test] marker is a promise about a future suite; the header restricts even that promise to 'where marked', leaving 3 of 7 lines outside it; the 4 marked lines specify no measurement protocol; and the document cannot agree with itself about what verify.bat contains. (2) CC48's three-part reconciliation fails as stated: (a) presents as 'stated' a unit the text nowhere contains — the seconds reading is an inference-by-absurdity that cannot exclude a wrong value, the timeout's expiry semantics for an async hook are equally unwritten, and the entire ladder evaporates in the http-hook install the design itself prefers; (b) is a relabeling exercise whose acceptance criterion ([test] + named fixture) is already met verbatim by two lines that remain unenforceable, whose binary taxonomy misfits three lines, and which omits the verify.bat inventory reconciliation auditability requires; (c) settles 298's marker scope by fiat and keeps a paint 'test' with no dataset protocol. Residual semantics (timeout mechanism, marker scope, p95 protocol, http-variant budget) are UNRESOLVED because the document is silent.",
+  "answer_summary": "No on both halves as written. Coherence: the seven numbers do not contradict each other arithmetically, but the capture chain's outermost bound is a bare '\"timeout\":5' with no unit and no expiry semantics anywhere in the text, so the §3.1 ladder is recoverable only by charity — and §13 never budgets the metric the product actually sells (attention freshness: conceded ~5s via the sweep, 100x the budgeted 50ms broadcast). Enforcement: nothing is enforced today (DRAFT); 3 of 7 lines are unmarked and thus outside the header's own enforcement promise; the marked lines have markers but no protocols (no sample size, dataset, environment, or tolerance); the shim's own no-logging contract makes its p95 externally-timed spawn noise on a loaded Windows dev box; and the design's sanctioned degraded mode (503 backpressure) violates the 500ms budget while every component performs to spec. CC48's answer relabels instead of enforcing and asserts as 'stated' what is at best abducted.",
+  "claims": [
+    {
+      "id": "C1",
+      "text": "Nothing in §13 is 'actually enforced' today: the document is a self-declared draft, so every [test] marker is a forward commitment to a not-yet-existing suite, and the header restricts even that commitment to 'where marked' — enforcement language appears nowhere else in the section.",
+      "citations": [
+        {"path_line": "DESIGN.md:4", "snippet": "Status: DRAFT for grill."},
+        {"path_line": "DESIGN.md:292", "snippet": "## 13. Performance budgets (local scale, enforced by tests where marked)"}
+      ]
+    },
+    {
+      "id": "C2",
+      "text": "By the header's own contract, three of the seven budget lines are unenforced: extension overhead/flush cadence, SSE fan-out/broadcast latency, and tailer poll cycle carry no [test] marker — and the text never labels them as design targets either, so they sit visually indistinguishable from the tested lines.",
+      "citations": [
+        {"path_line": "DESIGN.md:295", "snippet": "- Extension overhead per event ≤1ms amortized (batching); batch flush ≤500ms cadence."},
+        {"path_line": "DESIGN.md:297", "snippet": "- SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit."},
+        {"path_line": "DESIGN.md:299", "snippet": "- Tailer poll cycle ≤400ms nominal; lag surfaced at /healthz (`tailer.lagMs`)."},
+        {"path_line": "DESIGN.md:292", "snippet": "enforced by tests where marked"}
+      ]
+    },
+    {
+      "id": "C3",
+      "text": "The capture chain's outermost number is unit-free AND semantics-free: '\"timeout\":5' carries no unit on the line and no definition anywhere ('timeout' occurs only on lines 58–59), against a document style that unit-suffixes every other duration ('2s abort', '≤2s aborts'); and the text never says what happens at expiry on an 'async':true hook the design insists CC does not wait for — kill the child, stop tracking it, or nothing is unwritten.",
+      "citations": [
+        {"path_line": "DESIGN.md:58", "snippet": "\"async\":true,\"timeout\":5"},
+        {"path_line": "DESIGN.md:59", "snippet": "Budget: node start ~50–200ms, async:true means CC does not wait."},
+        {"path_line": "DESIGN.md:66", "snippet": "fire-and-forget with 2s abort"},
+        {"path_line": "DESIGN.md:279", "snippet": "CC shim/extension swallow errors instantly (≤2s aborts), agents unaffected"}
+      ]
+    },
+    {
+      "id": "C4",
+      "text": "The four marked tests carry markers, not protocols: 294 names a harness but no sample count, warm/cold policy, runner environment, or tolerance for a p95 assertion; 296 keys a throughput gate to unpinned 'dev hardware'; 298's marker position leaves its scope across the semicolon undefined; 300 names a fixture but no query set ('Fleet/Usage queries' resolves to no listed SQL) and no runtime environment.",
+      "citations": [
+        {"path_line": "DESIGN.md:294", "snippet": "- Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]."},
+        {"path_line": "DESIGN.md:296", "snippet": "- Ingest sustained ≥2,000 events/s on dev hardware [test, fixture replay]."},
+        {"path_line": "DESIGN.md:298", "snippet": "- UI: 60fps scroll on 10k-row session via virtualization; initial Fleet paint ≤1s from /api/snapshot [test: Playwright budget]."},
+        {"path_line": "DESIGN.md:300", "snippet": "- DB: events table at 1M rows must keep Fleet/Usage queries <100ms (indexes above) [test, synthetic 1M fixture]."}
+      ]
+    },
+    {
+      "id": "C5",
+      "text": "The document cannot agree on what verify.bat contains: §10.2's enumeration lists unit + ccusage parity + one headless smoke and none of the §13 tests, while three other sections each claim additional membership from a distance — shim p95 (294), the egress smoke (270), parity in 'CI/verify.bat' (188). An enforcement story whose own inventory is self-inconsistent is not auditable.",
+      "citations": [
+        {"path_line": "DESIGN.md:260", "snippet": "- `verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)."},
+        {"path_line": "DESIGN.md:294", "snippet": "measured in verify.bat [test]"},
+        {"path_line": "DESIGN.md:270", "snippet": "This claim is part of `verify.bat` (egress smoke: container runs with network egress blocked except the published port; all features pass)."},
+        {"path_line": "DESIGN.md:188", "snippet": "(test is part of CI/`verify.bat`, with the fixture vendored)"}
+      ]
+    },
+    {
+      "id": "C6",
+      "text": "The shim's own contract forbids the telemetry its [test] needs: it never logs and never writes files, so per-invocation wall time cannot be self-reported; any verify.bat measurement must therefore externally time spawn→exit, making the dominant measured term the node process start that the document itself prices with a 4x uncertainty band (~50–200ms).",
+      "citations": [
+        {"path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin."},
+        {"path_line": "DESIGN.md:59", "snippet": "Budget: node start ~50–200ms"},
+        {"path_line": "DESIGN.md:294", "snippet": "measured in verify.bat [test]"}
+      ]
+    },
+    {
+      "id": "C7",
+      "text": "The design's own sanctioned degraded regime necessarily blows the 500ms budget: under collector-down or 503 backpressure the shim is SPECIFIED to ride to its 1500ms abort, swallow, and exit — wall time ≈ node start + 1500ms, more than 3x the budget, with every component performing exactly to spec. As written the 'shim budget' is a server-health proxy attached to the shim.",
+      "citations": [
+        {"path_line": "DESIGN.md:156", "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`"},
+        {"path_line": "DESIGN.md:59", "snippet": "with `AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally"},
+        {"path_line": "DESIGN.md:279", "snippet": "CC shim/extension swallow errors instantly (≤2s aborts)"},
+        {"path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95"}
+      ]
+    },
+    {
+      "id": "C8",
+      "text": "§13 budgets stages that do not determine user-perceived freshness and omits the one that does: K6 concedes needs_you detection latency up to ~5s from the 5s sweep — 100x the budgeted 50ms broadcast on the same path — and no end-to-end emitter-to-pixel target exists anywhere, for a product whose first goal is attention-first grouping.",
+      "citations": [
+        {"path_line": "DESIGN.md:316", "snippet": "K6: status machine timer sweep is 5s — needs_you detection latency up to ~5s in hook mode"},
+        {"path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep."},
+        {"path_line": "DESIGN.md:297", "snippet": "event broadcast latency ≤50ms after commit"},
+        {"path_line": "DESIGN.md:12", "snippet": "grouped attention-first (Needs You → Working → Idle → Done)"}
+      ]
+    }
+  ],
+  "refutations": [
+    {
+      "id": "R1",
+      "target": "Question premise (citations and framing)",
+      "text": "Two corrections before the attack. First, the §13 header sits at DESIGN.md:292, not 293 (293 is blank). Second, the premise's lead tension is not one: ≤500ms p95 is a statistical target over a population while AbortSignal.timeout(1500) is a per-invocation hard ceiling — a p95 below a tail cap is compatible by construction (up to 5% of runs may legally approach 1500ms). The genuine defects on that axis are the unit-and-semantics void at line 58 and the budget's collision with the design's own degraded mode (C7), not 500-vs-1500.",
+      "citations": [
+        {"path_line": "DESIGN.md:292", "snippet": "## 13. Performance budgets (local scale, enforced by tests where marked)"},
+        {"path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95"},
+        {"path_line": "DESIGN.md:59", "snippet": "with `AbortSignal.timeout(1500)`"},
+        {"path_line": "DESIGN.md:58", "snippet": "\"async\":true,\"timeout\":5"}
+      ]
+    },
+    {
+      "id": "R2",
+      "target": "CC48 (a) — 'units stated: 5s hook ceiling > 1500ms abort > 500ms p95'",
+      "text": "'Timeout is in seconds' is NOT verifiable from the design text. The unit appears nowhere; the only in-text route is a reductio — a 5ms reading would sit below the shim's own ~50–200ms start floor — which establishes that milliseconds is absurd, not that seconds is intended: it cannot exclude that the value is simply wrong (5 written for 500 or 5000). Verification-by-charity is not verification. Worse, (a)'s top rung needs a MECHANISM and that too is unwritten: 58/59/294 all insist CC does not wait for async hooks, so what a timeout bounds there — kill the child, stop tracking it, or nothing — is unstated; a 'hook ceiling' with no stated enforcer or expiry action is not a ladder rung. The seconds reading is rescuable only by importing CC's external hooks schema, which the artifact never cites — so (a) asserts as 'stated' what is at best abducted, and a verifier confined to the document cannot confirm it.",
+      "citations": [
+        {"path_line": "DESIGN.md:58", "snippet": "\"async\":true,\"timeout\":5"},
+        {"path_line": "DESIGN.md:59", "snippet": "Budget: node start ~50–200ms, async:true means CC does not wait."},
+        {"path_line": "DESIGN.md:294", "snippet": "(async, so CC never waits)"}
+      ]
+    },
+    {
+      "id": "R3",
+      "target": "CC48 (a) — ladder coverage",
+      "text": "The reconciled ladder covers only one of the installer's two outputs. On supporting builds the installer PREFERS the native http hook — '(zero spawn cost)': no shim, no AbortSignal, no stated timeout of any kind — and §13's only capture-side budget (294) is written against the shim. In an http-hook install every rung of (a)'s ladder evaporates and nothing replaces it: the design's premier CC capture path has no performance contract at all. A units fix that doesn't notice half the install matrix is not a reconciliation.",
+      "citations": [
+        {"path_line": "DESIGN.md:58", "snippet": "the installer uses `{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}` instead (zero spawn cost)"},
+        {"path_line": "DESIGN.md:31", "snippet": "async node shim or native http"},
+        {"path_line": "DESIGN.md:294", "snippet": "- Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]."}
+      ]
+    },
+    {
+      "id": "R4",
+      "target": "CC48's 'mostly coherent' — meaningfulness of a 500ms p95 for an async hook",
+      "text": "The number gates nothing the document names. Line 294 itself concedes '(async, so CC never waits)', so agent-visible latency is out; no alternative harm model (shim process population, host CPU pressure) is stated in §13 or anywhere else; therefore no consequence-of-violation exists and the budget is unfalsifiable as a requirement — if p95 lands at 800ms the document identifies nothing that breaks. Combine with C7: in the design's own sanctioned failure mode (server down / 503, 'emitters drop-and-continue by design') the metric rides to roughly 3x budget while every line of the shim contract is being honored. A figure that binds no stated consumer and is violated by specified operation is decoration, and 'mostly coherent' blesses it.",
+      "citations": [
+        {"path_line": "DESIGN.md:294", "snippet": "(async, so CC never waits)"},
+        {"path_line": "DESIGN.md:59", "snippet": "async:true means CC does not wait."},
+        {"path_line": "DESIGN.md:156", "snippet": "(emitters drop-and-continue by design; tailer pauses and resumes"},
+        {"path_line": "DESIGN.md:59", "snippet": "with `AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally"}
+      ]
+    },
+    {
+      "id": "R5",
+      "target": "CC48 (b) — implied claim that the existing [test] makes 294 enforceable",
+      "text": "verify.bat cannot measure this p95 reliably on the target box as specified. No sample count, no warm/cold node policy, no tolerance; the runner boundary is unstated — the shim runs host-side ('run via node'; integrations are 'host-side node') while verify.bat's only described execution environment is an ephemeral compose container; and the measured quantity is spawn→exit of node.exe on a Windows 11 host whose stated workload is Docker Desktop plus the very CC/PI agents Argus exists to observe — exogenous noise dominates a 500ms threshold whose own floor estimate already spans 4x (~50–200ms). With small N the p95 estimator is a single high-order statistic (pure noise); with large N verify.bat becomes a node-spawn stress test on the machine it shares with live agents. None of this is specified, so the [test] on 294 is a label, not a test design — and (b)'s remedy is to replicate that label pattern across the section.",
+      "citations": [
+        {"path_line": "DESIGN.md:294", "snippet": "measured in verify.bat [test]"},
+        {"path_line": "DESIGN.md:58", "snippet": "run via node"},
+        {"path_line": "DESIGN.md:259", "snippet": "§3.1/§3.2 installers (host-side node; backup + diff + confirm)"},
+        {"path_line": "DESIGN.md:260", "snippet": "a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape"},
+        {"path_line": "DESIGN.md:30", "snippet": "host (Windows 11)"},
+        {"path_line": "DESIGN.md:247", "snippet": "`.env` ships with this machine's values"}
+      ]
+    },
+    {
+      "id": "R6",
+      "target": "CC48 (b) — binary taxonomy ([test] or 'design target (unenforced)')",
+      "text": "The two buckets misfit at least three lines. Tailer ≤400ms is a configuration echo (chokidar 'interval: 400'): a [test] would assert a constant equals itself, while the 'unenforced' label is false — it is config-pinned, and its real risk (poll cycles stretching beyond 'nominal' under large watch sets across Docker Desktop bind mounts) is covered by neither bucket because the surfaced lagMs has no threshold anywhere: observed, never judged. SSE '≤16 concurrent clients (local reality)' is a sizing assumption, not a budget — §8 defines no admission or rejection rule, so a test of it has no defined subject, and the line's only testable half (≤50ms) is conditioned on a population nothing enforces. Extension ≤1ms amortized is unhostable by any harness the document owns — it runs inside PI's host process while the described smoke stands up an ephemeral container — so under (b) it can only take the 'unenforced' label. Net effect of (b): new labels, zero new executable checks. Relabeling non-enforcement is not enforcement.",
+      "citations": [
+        {"path_line": "DESIGN.md:299", "snippet": "- Tailer poll cycle ≤400ms nominal; lag surfaced at /healthz (`tailer.lagMs`)."},
+        {"path_line": "DESIGN.md:72", "snippet": "chokidar with `usePolling: true, interval: 400, binaryInterval: 1200`"},
+        {"path_line": "DESIGN.md:210", "snippet": "tailer: {watched, lagMs}"},
+        {"path_line": "DESIGN.md:297", "snippet": "- SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit."},
+        {"path_line": "DESIGN.md:295", "snippet": "- Extension overhead per event ≤1ms amortized (batching); batch flush ≤500ms cadence."},
+        {"path_line": "DESIGN.md:260", "snippet": "a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape"}
+      ]
+    },
+    {
+      "id": "R7",
+      "target": "CC48 (b) — '[test] + named fixture' as the acceptance criterion",
+      "text": "The criterion is already met verbatim by two lines that remain unenforceable, which falsifies it as a sufficiency test. 296 carries '[test, fixture replay]' yet keys the gate to unpinned 'dev hardware', and its outcome is determined by the fixture's unstated payload mix — single events may legally carry ≤32,000-byte text fields, so '2,000 events/s' spans an order of magnitude of actual ingest work depending on composition. 300 carries '[test, synthetic 1M fixture]' yet names neither the query set nor where it runs. And (b) omits the one reconciliation auditability requires: regenerating §10.2's verify.bat enumeration as the single inventory every marker points into — without that, post-(b) §13 contradicts line 260 exactly as line 294 does today.",
+      "citations": [
+        {"path_line": "DESIGN.md:296", "snippet": "- Ingest sustained ≥2,000 events/s on dev hardware [test, fixture replay]."},
+        {"path_line": "DESIGN.md:271", "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB"},
+        {"path_line": "DESIGN.md:300", "snippet": "- DB: events table at 1M rows must keep Fleet/Usage queries <100ms (indexes above) [test, synthetic 1M fixture]."},
+        {"path_line": "DESIGN.md:260", "snippet": "- `verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)."},
+        {"path_line": "DESIGN.md:294", "snippet": "measured in verify.bat [test]"}
+      ]
+    },
+    {
+      "id": "R8",
+      "target": "CC48 (c) — '60fps relabeled design target'",
+      "text": "(c) settles by fiat what the text leaves undefined — whether '[test: Playwright budget]' spans the semicolon to govern the fps clause — and then keeps the weaker half as 'tested': the paint budget has no dataset protocol. '≤1s from /api/snapshot' against what corpus? Against seed-demo's '3 sessions × ~80 events' it passes by existing; against the 1M-row regime §13 itself contemplates two lines later it is a different test entirely. Post-(c) the UI line still contains zero executable contract; the relabel cures the section's real disease (markers without protocols) only on the one line where it is most visible, and nowhere else.",
+      "citations": [
+        {"path_line": "DESIGN.md:298", "snippet": "- UI: 60fps scroll on 10k-row session via virtualization; initial Fleet paint ≤1s from /api/snapshot [test: Playwright budget]."},
+        {"path_line": "DESIGN.md:258", "snippet": "3 sessions × ~80 events"},
+        {"path_line": "DESIGN.md:300", "snippet": "events table at 1M rows"}
+      ]
+    },
+    {
+      "id": "R9",
+      "target": "CC48's overall verdict ('mostly coherent, needs explicit reconciliation')",
+      "text": "It audits the numbers against each other and never against the product. §13's per-stage figures omit the only latency the attention-first promise sells: K6 concedes needs_you detection up to ~5s via the sweep — 100x the budgeted 50ms broadcast on the same delivery path — and no emitter-to-pixel freshness target exists anywhere in the document. A budgets section that prices the cheap stages and skips the dominant one is incoherent at the level of purpose even if every listed number nests; (a)+(b)+(c) leave that untouched, so 'mostly coherent' is a verdict about arithmetic, not about whether §13 budgets the right things.",
+      "citations": [
+        {"path_line": "DESIGN.md:316", "snippet": "K6: status machine timer sweep is 5s — needs_you detection latency up to ~5s in hook mode"},
+        {"path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep."},
+        {"path_line": "DESIGN.md:297", "snippet": "event broadcast latency ≤50ms after commit"},
+        {"path_line": "DESIGN.md:12", "snippet": "grouped attention-first (Needs You → Working → Idle → Done)"}
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "O1",
+      "status": "UNRESOLVED",
+      "text": "What '\"timeout\":5' means: unit, expiry action, and applicability to an 'async':true hook (kill, detach, or no-op) — and whether 5 is even the intended value. Only an authorial statement, or importing CC's hooks schema into the document, can resolve it; the text is silent.",
+      "citations": [
+        {"path_line": "DESIGN.md:58", "snippet": "\"async\":true,\"timeout\":5"},
+        {"path_line": "DESIGN.md:59", "snippet": "async:true means CC does not wait."}
+      ]
+    },
+    {
+      "id": "O2",
+      "status": "UNRESOLVED",
+      "text": "Whether '[test: Playwright budget]' governs both clauses of line 298 or only Fleet paint — marker scope across the semicolon is undefined, and 'fps' appears nowhere else in the document.",
+      "citations": [
+        {"path_line": "DESIGN.md:298", "snippet": "- UI: 60fps scroll on 10k-row session via virtualization; initial Fleet paint ≤1s from /api/snapshot [test: Playwright budget]."}
+      ]
+    },
+    {
+      "id": "O3",
+      "status": "UNRESOLVED",
+      "text": "The 294 measurement protocol: sample N, warm vs cold node start, host vs container runner, pass tolerance — and what is timed at all, given the shim is contractually barred from reporting its own duration (C6).",
+      "citations": [
+        {"path_line": "DESIGN.md:294", "snippet": "measured in verify.bat [test]"},
+        {"path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin."}
+      ]
+    },
+    {
+      "id": "O4",
+      "status": "UNRESOLVED",
+      "text": "The http-hook install's performance contract: what bounds the native http hook (no shim, no AbortSignal, no timeout stated) and which §13 line, if any, applies to it.",
+      "citations": [
+        {"path_line": "DESIGN.md:58", "snippet": "the installer uses `{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}` instead (zero spawn cost)"},
+        {"path_line": "DESIGN.md:31", "snippet": "async node shim or native http"}
+      ]
+    },
+    {
+      "id": "O5",
+      "status": "UNRESOLVED",
+      "text": "Which harness owns the 296/298/300 tests: §10.2's verify.bat enumeration lists none of them, and whether line 260 or the scattered membership claims (294, 188, 270) are authoritative is undecidable from the text.",
+      "citations": [
+        {"path_line": "DESIGN.md:260", "snippet": "- `verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)."},
+        {"path_line": "DESIGN.md:188", "snippet": "(test is part of CI/`verify.bat`, with the fixture vendored)"},
+        {"path_line": "DESIGN.md:270", "snippet": "This claim is part of `verify.bat` (egress smoke: container runs with network egress blocked except the published port; all features pass)."}
+      ]
+    },
+    {
+      "id": "O6",
+      "status": "UNRESOLVED",
+      "text": "Whether ≤16 SSE clients is an enforced cap (17th connection rejected) or a sizing assumption, and whether ≤50ms broadcast is claimed to hold at 16 clients during sweep-driven status bursts — §8's stream definition contains no cap, rejection rule, or load condition.",
+      "citations": [
+        {"path_line": "DESIGN.md:297", "snippet": "- SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit."},
+        {"path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep."}
+      ]
+    }
+  ],
+  "minimum_adequate_fix_sketch": "Not blessed; listed to bound the gap CC48's (a)(b)(c) leaves open: (1) §3.1 states the hook timeout's unit AND expiry semantics for async hooks in the document itself (recording the reductio: a milliseconds reading dies against the ~50–200ms start floor), and gives the http-hook variant its own bound or an explicit 'unbudgeted' admission; (2) replace (b)'s two buckets with a per-line enforcement vocabulary — [test: harness+fixture+protocol] / [config-pinned: source] / [observed: /healthz field + threshold] / [assumption] / [target, unenforced] — where 'protocol' means N, dataset, environment, tolerance; (3) regenerate §10.2's verify.bat enumeration as the single test inventory every marker points into (fixes 260-vs-294/188/270); (4) downgrade 294 from a p95 to a bounded smoke (e.g. completes and exits 0 within the abort ceiling against a healthy server, fixed N, warm node) or specify the full p95 protocol including the degraded-mode exclusion; (5) add the missing end-to-end attention-latency budget (emitter → needs_you pixel, sweep included) or list its absence as a K-item; (6) pin datasets for the 298 paint and 300 query budgets. Until then both halves of B8 stay refuted: coherence by charity, enforcement by promise.",
+  "confidence": {
+    "nothing_enforced_today": 0.95,
+    "unit_not_verifiable_from_text": 0.9,
+    "recommended_answer_insufficient_as_stated": 0.85,
+    "notes": "The seconds reading is very plausibly TRUE — it is the only reading that keeps §3.1 alive, and CC's real-world hooks schema uses seconds — but that is external knowledge the artifact never imports; R2 targets verifiability-from-text, not the likely fact. R5 argues absence-of-protocol, not impossibility: a pinned N/warm-up/tolerance harness could make a defensible bounded assertion (a ceiling smoke more honestly than a true p95). C7/R4's ~3x arithmetic composes line 59's own figures (start floor + 1500ms abort) and assumes 'wall time' includes node start, which 294 leaves undefined — itself part of O3."
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "persona": "scout",
+  "question_id": "B9",
+  "answer": "Yes on three of the four cited pairs, with a relabel on the fourth — and the pattern matters: every overclaim is a headline absolute whose honest version already exists inside the same document. (1) G2-vs-K2 is real but misaddressed: G2's own sentence promises only 'history + liveness' (DESIGN.md:13), which tail-only capture delivers; the sentence K2 (312) actually undermines is G1's unqualified 'grouped attention-first (Needs You → Working → Idle → Done)' for 'every' agent (12) — in zero-config mode needs_you is the 5s-inferred heuristic with admitted false positives, and the inferred-vs-precise machinery CC48 wants worded already exists as mechanism (inferred=true tick at 169; hollow amber dot at 224). G2 separately overclaims on both of its own nouns, which the question missed: 'liveness' for PI degrades to event-recency heuristics absent the optional extension or pi-telemetry files (78, 71), and 'history' is 30-day-windowed by default with backfill an explicit maintenance action (72, 286). (2) G3 verified: 'can never harm' (14) is an impossibility claim, but 66 self-flags a vector that 'violates G3' suppressed only by per-handler try/catch discipline; the always-exit-0 leg is likewise discipline not structure (59), and the question missed the install-time vector — the installer rewrites the observed agent's settings.json under an incident class the doc admits 'is known on this machine' (61, 287). (3) §11.4 verified: 'Argus never calls an LLM' is contradicted by its own parenthetical and by D-K (272, 307); the correct scoping already exists in G3's 'by default' (14) — and §11.2's unscoped 'NO outbound network calls at runtime' (270) needs the same v1 scope if Haiku-class summaries are API-backed. (4) 'independent' verified: K7 concedes tailer+ingest+SSE share one process where a tailer bug could affect ingest (317), the architecture is 'One container, one process, one DB' (46), and all three paths converge on one serialized writer queue (156) — but CC48's fix is subtractive, not substitutive: line 54 already ends 'together they are mutually gap-filling (§12.1)', so the edit is deleting 'independent' (or rescoping to 'independently sourced'). Beyond CC48's map: §12.1's 'gap-fill is automatic, not manual' (279) overclaims completeness — the tailer refills only file-durable data and K2 proves permission-wait is not file-durable, so a collector outage loses exactly the attention class the product leads with; §5.3's 'money/usage figures never double-count' (161, restated 283) is conditional on the PI matching keys K5 flags as version-fragile (315); and the tagline 'Every agent. Every move. Live.' (5) is the purest absolute, contradicted by K1's 14-of-29 hook coverage (311), K2's tail blindness, and K6's ~5s latency (316). Counterweight: G4 is the in-document model of an honest guarantee — mechanisms named in-line (15), qualifiers owned at K4/189/232 — and 11.5's 'Best-effort, documented as such' (273) is the discipline the other absolutes should copy. All fixes, including CC48's four, are wording-level; no mechanism changes are required.",
+  "claims": [
+    {
+      "claim": "Pair 1 verified but misaddressed: G2's own text promises only 'history + liveness' for zero-config — deliverable by tail — while the unqualified attention-first promise lives in G1 ('every' agent, 'grouped attention-first'); K2 concedes the zero-config (tail-only) deployment cannot see permission-wait directly and its needs_you inference has false positives, so the guarantee K2 qualifies is G1's, read together with G2's zero-config framing.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "the deck shows history + liveness by reading agent data dirs through read-only mounts" },
+        { "path_line": "DESIGN.md:12", "snippet": "grouped attention-first (Needs You → Working → Idle → Done)" },
+        { "path_line": "DESIGN.md:312", "snippet": "Tail-only deployments cannot see permission-wait directly; the 5s-inferred needs_you heuristic has false positives (long-running tools)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The inferred-vs-precise distinction CC48 proposes as a G2 wording fix already exists in the design as mechanism — the tail-only fallback sets inferred=true with a visual tick, the Fleet card renders a hollow (vs solid) amber dot, and K2 cites the tick as its mitigation; the overclaim is confined to §1.1's prose, which never mentions the two grades of attention.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "needs_you (inferred=true, shown with an \"inferred\" tick)" },
+        { "path_line": "DESIGN.md:224", "snippet": "inferred needs_you shows a hollow (vs solid) amber dot" },
+        { "path_line": "DESIGN.md:312", "snippet": "mitigated by the \"inferred\" visual tick and by recommending the hooks installer" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Missed sub-pair inside G2: the 'liveness' noun overclaims for PI in zero-config mode — the heartbeat source is the optional extension (a push upgrade G2 itself classifies as not-zero-config), pi-telemetry instance files are watched only 'IF present', and §3.4 concedes sessions with no liveness source degrade to event-recency heuristics; only CC liveness (sessions registry on the RO mount) is genuinely zero-config-precise.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "Push integrations (CC hooks, PI extension) are optional upgrades" },
+        { "path_line": "DESIGN.md:78", "snippet": "Sessions with no liveness source degrade to event-recency heuristics (§6)." },
+        { "path_line": "DESIGN.md:71", "snippet": "and IF present `/host/pi/telemetry/instances/*.json`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Missed sub-pair inside G2: the 'history' noun is unqualified while the mechanism is window-limited — only files with mtime within ARGUS_TAIL_WINDOW_DAYS (default 30) are watched and initially scanned, and §12.8 makes backfill beyond the window an explicit maintenance action; zero-config 'history' is therefore 30-day recent history by default.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "with NO changes to any agent config, the deck shows history + liveness" },
+        { "path_line": "DESIGN.md:72", "snippet": "only files with mtime within `ARGUS_TAIL_WINDOW_DAYS` (default 30) are watched" },
+        { "path_line": "DESIGN.md:286", "snippet": "backfill beyond window is an explicit maintenance action with progress reporting" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Pair 2 verified: G3 states an impossibility ('can never harm the observed') but the design itself documents a live harm vector — a thrown extension handler surfaces extension_error in the observed TUI, which the text says 'violates G3' — suppressed only by per-handler try/catch discipline; the always-exit-0 leg is the same class (the shim must swallow ALL errors and exit 0 unconditionally). G3 is a maintained invariant one unwrapped handler away from breach, not a structural guarantee.",
+      "evidence": [
+        { "path_line": "DESIGN.md:14", "snippet": "Observability can never harm the observed: emitters are fire-and-forget, always-exit-0, byte-capped" },
+        { "path_line": "DESIGN.md:66", "snippet": "Every handler body is wrapped in try/catch — a thrown handler would surface `extension_error` in the TUI, which violates G3" },
+        { "path_line": "DESIGN.md:59", "snippet": "swallow ALL errors → `process.exit(0)` unconditionally" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "G3 harm vector the question missed: install time. The hooks installer rewrites the observed agent's settings.json, and the document admits the unquoted-hook-path incident class 'is known on this machine' — §12.9 exists because this class has harmed agents before. G3's 'never' is written about emitters and runtime, silently excluding the installer, which is part of the same observability system (shipped per G2).",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "paths embedded fully quoted (the unquoted-hook-path incident class is known on this machine)" },
+        { "path_line": "DESIGN.md:287", "snippet": "installer-written hook commands are fully quoted" },
+        { "path_line": "DESIGN.md:14", "snippet": "Observability can never harm the observed" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Pair 3 verified: §11.4's 'Argus never calls an LLM' is contradicted by its own sentence — the parenthetical schedules the exception ('AI summaries are Phase 2') and §14's D-K confirms it; 'never' actually means 'not in v1, opt-in later'. The correct scoping already exists in-document: G3 words the same guarantee as 'zero LLM calls ... by default'.",
+      "evidence": [
+        { "path_line": "DESIGN.md:272", "snippet": "Argus never calls an LLM. (AI summaries are Phase 2, opt-in, cached, and clearly costed.)" },
+        { "path_line": "DESIGN.md:307", "snippet": "D-K AI one-line summaries (opt-in, cached, Haiku-class)" },
+        { "path_line": "DESIGN.md:14", "snippet": "zero LLM calls and zero external network calls by default" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Adjacent missed pair: §11.2's 'the image makes NO outbound network calls at runtime' is unscoped the same way §11.4 is — if D-K's Haiku-class summaries land as API calls, the zero-egress absolute needs the identical v1 scoping. Mitigant: the claim is test-pinned (egress smoke in verify.bat), so the v1 reading is at least verifiable, unlike §11.4's bare 'never'.",
+      "evidence": [
+        { "path_line": "DESIGN.md:270", "snippet": "the image makes NO outbound network calls at runtime" },
+        { "path_line": "DESIGN.md:270", "snippet": "This claim is part of `verify.bat` (egress smoke" },
+        { "path_line": "DESIGN.md:307", "snippet": "D-K AI one-line summaries (opt-in, cached, Haiku-class)" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Pair 4 verified: 'independent' fails at the collector. K7 concedes tailer + ingest + SSE share one process and 'a tailer bug could affect ingest'; the architecture line declares 'One container, one process, one DB'; and all three capture paths converge on a single serialized writer queue. Line 54's own sentence ends at the convergence point ('feed one ingest endpoint'), so failure independence is contradicted by the design's own topology.",
+      "evidence": [
+        { "path_line": "DESIGN.md:54", "snippet": "Three independent capture paths feed one ingest endpoint" },
+        { "path_line": "DESIGN.md:317", "snippet": "a tailer bug could affect ingest" },
+        { "path_line": "DESIGN.md:46", "snippet": "One container, one process, one DB" },
+        { "path_line": "DESIGN.md:156", "snippet": "ALL inserts go through one serialized writer queue in the server process" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The 'independent' fix is subtractive, not substitutive: the honest phrasing CC48 recommends already exists in the same sentence — 'together they are mutually gap-filling (§12.1)' — and the middle clause 'each is sufficient for partial service' is already honest ('partial'). The only overclaiming word in line 54 is 'independent', which holds at the source/emission layer (spawned shim vs in-process extension vs file tailing) but not as failure independence.",
+      "evidence": [
+        { "path_line": "DESIGN.md:54", "snippet": "together they are mutually gap-filling (§12.1)" },
+        { "path_line": "DESIGN.md:54", "snippet": "each is sufficient for partial service" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Missed pair: §12.1's 'gap-fill is automatic, not manual' overclaims completeness. The tailer can refill only what reaches files ('files are the durable log'), and K2 establishes that permission-wait is not visible in files — so push-only signals lost while the collector is down (permission_request among them) are never refilled, only re-inferred with false positives. Gap-fill is automatic but lossy for exactly the needs_you class the product leads with.",
+      "evidence": [
+        { "path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual" },
+        { "path_line": "DESIGN.md:312", "snippet": "Tail-only deployments cannot see permission-wait directly" },
+        { "path_line": "DESIGN.md:169", "snippet": "(tail-only fallback) last entry is an assistant tool_use with no tool_result for ≥5s" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Missed pair: the dedup guarantee 'money/usage figures never double-count' (§5.3, restated §12.5) is conditional on PI matching-key stability that K5 itself flags as version-fragile — enrichment matching 'uses responseId/message-id which PI could change across versions', and the cited armor (data_version) detects drift but no behavior is specified for cost computation when matching breaks. The 'never' is qualified two sections later by the design's own K-list.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "money/usage figures never double-count" },
+        { "path_line": "DESIGN.md:283", "snippet": "money figures computed only from deduped/enriched rows" },
+        { "path_line": "DESIGN.md:315", "snippet": "PI push+tail enrichment matching uses responseId/message-id which PI could change across versions (data_version armor applies)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Counter-example showing the design can write a non-overclaiming guarantee: G4 names its mechanisms in its own line (cache-class pricing, ccusage parity, provenance label 'on every dollar figure'), and its residual conditionality is explicitly owned — K4 concedes 'correctness depends on the pricing table', §7 relabels subscription figures 'hypothetical API cost', and the Status view surfaces pricing staleness. G4 is the wording pattern CC48's fixes would propagate to G2/G3/§11.4/§3.",
+      "evidence": [
+        { "path_line": "DESIGN.md:15", "snippet": "provenance label (reported/computed) on every dollar figure" },
+        { "path_line": "DESIGN.md:314", "snippet": "correctness depends on the pricing table" },
+        { "path_line": "DESIGN.md:189", "snippet": "labeled \"hypothetical API cost\" in the UI" },
+        { "path_line": "DESIGN.md:232", "snippet": "pricing table staleness" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The tagline is the document's most absolute product claim and is contradicted by the design's own K-list: 'Every move' vs K1's version-dependent hook coverage (14 wired today against 29 documented) and K2's tail blindness; 'Live' vs K6's ~5s needs_you detection latency and the 400ms-poll tail path; and the 30-day default window bounds 'every'. It is branding rather than a normative G, but it is the first claim a reader meets and carries no qualifier or cross-reference.",
+      "evidence": [
+        { "path_line": "DESIGN.md:5", "snippet": "Tagline: \"Every agent. Every move. Live.\"" },
+        { "path_line": "DESIGN.md:311", "snippet": "Hook-event coverage is version-dependent (14 today; doc shows 29 on newer builds)" },
+        { "path_line": "DESIGN.md:316", "snippet": "needs_you detection latency up to ~5s in hook mode" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Pattern verdict: the document's qualifier discipline is strong where it self-documents — §15 is titled an 'honest list', §11.5 ends 'Best-effort, documented as such', §7 relabels subscription dollars — and the overclaims cluster in headline absolutes ('never', 'independent', 'Every move') whose accurate replacements already exist in the same document (G3's 'by default', 54's 'mutually gap-filling', the inferred tick). Every fix in scope, including CC48's four, is therefore wording-level; no mechanism changes are required.",
+      "evidence": [
+        { "path_line": "DESIGN.md:309", "snippet": "## 15. Known gaps & accepted risks (grill seeds; honest list)" },
+        { "path_line": "DESIGN.md:273", "snippet": "Best-effort, documented as such" },
+        { "path_line": "DESIGN.md:189", "snippet": "— wording, not a different number" },
+        { "path_line": "DESIGN.md:14", "snippet": "by default" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "'Product guarantees' is read as §1.1's G-list plus guarantee-voiced absolutes elsewhere in the document (tagline at DESIGN.md:5, §11's claims, §12.1's 'automatic', §5.3's 'never double-count') — the document itself never designates a guarantee set.",
+    "K2's 'tail-only deployments' (DESIGN.md:312) is treated as coextensive with G2's zero-config baseline (DESIGN.md:13): no agent-config changes means no hooks and no extension, leaving tail as the only capture path.",
+    "D-K 'Haiku-class' summaries (DESIGN.md:307) are read as LLM API calls; whether they would be EXTERNAL network calls (vs a local model) is an inference from the model-class naming and affects only the §11.2 adjacency claim, which is marked medium accordingly.",
+    "'Independent' (DESIGN.md:54) is evaluated against two readings — source independence (holds: three distinct capture mechanisms) and failure independence (fails per K7 at DESIGN.md:317); the overclaim finding rests on failure independence being the natural reading of a reliability sentence that immediately discusses subset availability."
+  ],
+  "refutations": [
+    "Pair-1 label correction: 'G2 vs K2' is misaddressed — G2's literal promise is 'history + liveness' (DESIGN.md:13), which tail-only capture delivers; the unqualified attention-first promise K2 undermines is G1's (DESIGN.md:12). The question's own inclusion of line 12 points at the right anchor, but CC48's fix ('G2 inferred-vs-precise attention') must land at least partly on G1, or the actual overclaiming sentence is left untouched.",
+    "CC48's \"'independent' → 'mutually gap-filling'\" understates the existing text: DESIGN.md:54 already ends 'together they are mutually gap-filling (§12.1)' — the edit is deleting or rescoping 'independent' (e.g., 'independently sourced'), not introducing the honest phrase, which is already present in the same sentence.",
+    "CC48's map is incomplete against its own mandate ('map every guarantee-vs-qualifier pair'): it misses G2-'history' vs the 30-day default window (DESIGN.md:13 vs 72, 286), G2-'liveness' vs PI heuristic degradation (13 vs 78, 71), §12.1's gap-fill completeness vs K2 (279 vs 312), 'never double-count' vs K5 (161/283 vs 315), §11.2's unscoped zero-egress absolute vs D-K (270 vs 307), the install-time G3 vector (61, 287), and the tagline (5 vs 311/312/316).",
+    "Severity calibration on the premise's two strongest pairs: §11.4 and G3 are not concealed overclaims — DESIGN.md:272 discloses the exception inside the same sentence, and DESIGN.md:66 self-flags the violation in the design's own voice. The defect class is 'absolute wording lagging the design's own candor', which is precisely why wording-level remedies (CC48's class) suffice and no finding of dishonesty is supported."
+  ],
+  "follow_up_questions": [
+    "Will the attention qualifier be written into G1 itself (e.g., 'attention-first; needs_you is hook-precise, tail-inferred per K2') or only into G2 — and should §1.1 cross-reference §15 so the goals carry their own qualifiers instead of relying on a reader reaching the K-list?",
+    "Exact §11.4 rewording: 'v1 makes zero LLM calls; D-K summaries are Phase-2 and opt-in' — and does §11.2 receive the same v1 scoping plus an explicit statement of whether D-K implies outbound network calls?",
+    "For §12.1: will the design enumerate the non-refillable signal set (permission_request per K2, PI heartbeats, boot digests — whatever lacks a file counterpart) so 'gap-fill is automatic' gains an explicit coverage boundary, e.g., a per-kind durability table?",
+    "When K5's responseId/message-id matching drifts, what is the specified money-figure behavior — prefer push rows, prefer tail rows, or surface a drift warning and freeze cost computation for affected sessions — so 'never double-count' (DESIGN.md:161) keeps a defined meaning under version drift?",
+    "Is the tagline (DESIGN.md:5) exempt from qualifier discipline as pure branding, or should it be aligned with the body, given it asserts 'Every move. Live.' against K1's 14-of-29 coverage, K2's tail blindness, and K6's ~5s latency?",
+    "Will G2 name the 30-day default window inline ('recent history, window-configurable', DESIGN.md:72) so the zero-config history promise matches §3.3's limiter, and will it distinguish CC's precise registry liveness from PI's heuristic fallback (DESIGN.md:78)?"
+  ],
+  "open_unknowns": [
+    "Whether D-K summaries would be external API calls or could run locally — the text says only 'Haiku-class' (DESIGN.md:307); this determines whether §11.2's zero-egress claim (270) joins §11.4 in needing v1 rescoping.",
+    "Cost-computation behavior when PI changes responseId/message-id across versions (DESIGN.md:315): no degrade rule, preference order, or user-facing warning is specified anywhere — 'data_version armor' is detection, not remedy.",
+    "Author intent for 'independent' (DESIGN.md:54): source-independence (defensible) vs failure-independence (refuted by K7 at 317) — the document never says which is meant.",
+    "The complete set of push-only (file-absent) signals: K2 establishes permission-wait (DESIGN.md:312) but no per-kind durability inventory exists, so the §12.1 gap-fill loss set cannot be fully derived from the text.",
+    "Whether §1.1's 'Goals' are intended as outward-facing product guarantees or internal design goals — the document calls them Goals (DESIGN.md:11) while §15 frames its qualifiers as 'grill seeds; honest list' (309); no external-facing claim set is ever distinguished from the internal one.",
+    "Whether the zero-config UI ever explains the inferred-attention limitation to the user beyond the hollow dot — Status shows integration install state (DESIGN.md:232), but no text ties the hollow amber dot (224) to 'install hooks for precise needs_you'."
+  ]
+}

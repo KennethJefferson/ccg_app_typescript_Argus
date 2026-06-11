@@ -1,0 +1,219 @@
+{
+  "persona": "scout",
+  "question_id": "B5",
+  "answer": "No — as written the capture plane is internally inconsistent at all four cited seams, and the text shows each is doc-level (wording/underspecification) rather than architectural. (1) §4.3 declares the PI-extension mapping '1:1 by name (§3.2 list)' with one explicit arrow, but six of the twelve §3.2 subscriptions have no same-name kind in the 24-kind enum — session_shutdown, message_end, tool_call, tool_result, model_select, session_compact — so the rule is unsatisfiable for half the list; only session_start/agent_start/agent_end/turn_start/turn_end match by name. The pairing rule already presumes PI tool events land as tool_start/tool_end via toolCallId, proving intent diverges from the literal sentence; under the literal rule no PI path ever produces session_end. (2) Enum kinds thinking and branch_nav have no producer in any §4.3 mapping; parsers/pi.ts ingests thinking_level_change and message{branchSummary} but the PI-tail mapping covers only message{assistant}/message{toolResult}/model_change/compactionSummary. permission_decision (B1's seam) and error are likewise producer-less in §4.3, and heartbeat's producer is declared only in §3.4, outside both the §3.2 list and §4.3. (3) G3 calls emitters 'byte-capped', but the shim contract has no truncation step and 'forwards stdin verbatim as payload', the extension delivery spec states no caps, and the caps themselves are defined only as a §11.3 content/storage policy referenced from the envelope — the execution locus is never stated. (4) §5.2's backpressure is an HTTP 503 from ingest yet the same sentence says 'tailer pauses and resumes', while §3.3 puts the tailer inside the server process and says only that it 'emits' canonical envelopes — the transport (HTTP loop-back vs direct writer-queue enqueue) is undefined. CC48's recommended resolution is directionally supported by existing text (ingest already transforms content via ARGUS_REDACT_CONTENT; truncateToBytes is already the cited pattern; the tailer is in-process with tail_state byte offsets and an existing pause/resume grant), with three caveats: 'tool_execution_end' appears nowhere in the subject; 'thinking blocks→thinking' has no producer anywhere in the text (evidence-silent, so it is more than a wording fix); and a resume threshold (<5k) is a new number not present in the doc.",
+  "claims": [
+    {
+      "claim": "The normative PI-extension mapping is a single sentence — '1:1 by name (§3.2 list)' — plus exactly one explicit arrow (before_agent_start→agent_start); every other §4.3 source mapping is written as explicit event→kind arrows, so the PI push path is the only mapping defined by rule rather than by table.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:114",
+          "snippet": "PI extension: 1:1 by name (§3.2 list); `before_agent_start`→agent_start(payload=boot digest). PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction."
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "CC hooks: SessionStart→session_start · SessionEnd→session_end · UserPromptSubmit→user_prompt · PreToolUse→tool_start · PostToolUse→tool_end(status=ok) · PostToolUseFailure→tool_end(status=error)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Six of the twelve §3.2 subscriptions lack any same-name kind in the §4.2 enum, making '1:1 by name' unsatisfiable for them: session_shutdown, message_end, tool_call, tool_result, model_select, session_compact (the evident targets exist under different names: session_end, assistant_message, tool_start, tool_end, model_change, compaction). Only session_start, agent_start, agent_end, turn_start, turn_end match by name, and before_agent_start is explicitly mapped. Consequence: under the literal rule no PI path produces session_end at all (the PI tail mapping covers no session-lifecycle line type), so the §6.1 done state is reachable for PI only via agent_end.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "Subscriptions: `session_start`, `session_shutdown`, `before_agent_start` (boot snapshot digest: model, system-prompt sha256+bytes, skill/context-file names+sha256 — names and hashes only, never bodies), `agent_start`, `agent_end`, `turn_start`, `turn_end`, `message_end` (assistant only — NEVER `message_update`, the documented O(N²) firehose), `tool_call`, `tool_result`, `model_select`, `session_compact`."
+        },
+        {
+          "path_line": "DESIGN.md:109",
+          "snippet": "`session_start session_end agent_start agent_end turn_start turn_end user_prompt assistant_message thinking tool_start tool_end permission_request permission_decision notification stop subagent_start subagent_stop task_update compaction model_change branch_nav error heartbeat custom`"
+        },
+        {
+          "path_line": "DESIGN.md:114",
+          "snippet": "PI extension: 1:1 by name (§3.2 list); `before_agent_start`→agent_start(payload=boot digest)."
+        },
+        {
+          "path_line": "DESIGN.md:172",
+          "snippet": "→ done: session_end/agent_end seen"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design's own pairing rule presumes PI push tool events become tool_start/tool_end (pairing on PI's toolCallId normalized to payload.call_id), which contradicts a literal 1:1-by-name reading that would yield nonexistent kinds tool_call/tool_result — corroborating that the defect is the mapping sentence, not the architecture.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:115",
+          "snippet": "Pairing rule: tool_start/tool_end pair on `tool_use_id` (CC) / `toolCallId` (PI), normalized to `payload.call_id`"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Enum kinds thinking and branch_nav have no producer in any §4.3 mapping: the CC hook and CC tail mappings never emit them, and the PI tail mapping covers only message{assistant}, message{toolResult}, model_change, and compactionSummary — even though parsers/pi.ts explicitly ingests thinking_level_change and message{branchSummary} line types. thinking and branch_nav each appear exactly once in the document (the enum line).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:109",
+          "snippet": "user_prompt assistant_message thinking tool_start tool_end permission_request permission_decision notification stop subagent_start subagent_stop task_update compaction model_change branch_nav error heartbeat custom"
+        },
+        {
+          "path_line": "DESIGN.md:74",
+          "snippet": "`parsers/pi.ts` (v3 session format: session/model_change/thinking_level_change/message{user|assistant|toolResult|bashExecution|custom|branchSummary|compactionSummary})"
+        },
+        {
+          "path_line": "DESIGN.md:114",
+          "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The producer audit extends beyond thinking/branch_nav: permission_decision is consumed by the §6.1 status machine but produced by no §4.3 mapping (B1's seam); error is referenced by §6.1 as 'terminal API-error event' but no mapping emits kind=error (PostToolUseFailure maps to tool_end(status=error), a different kind); heartbeat's producer is declared only in §3.4 (30s extension heartbeat) — it appears in neither the §3.2 subscription list nor any §4.3 mapping.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "permission_request with no matching permission_decision/tool_end for the same call_id yet"
+        },
+        {
+          "path_line": "DESIGN.md:173",
+          "snippet": "→ error: tool_end(status=error) burst (≥3 in 60s) or terminal API-error event"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PostToolUseFailure→tool_end(status=error)"
+        },
+        {
+          "path_line": "DESIGN.md:78",
+          "snippet": "PI: argus-pi heartbeat event every 30s while a session is open; or pi-telemetry instance files if present."
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Several parsed-but-unmapped tail line types exist on both sources: PI tail parses session, thinking_level_change, message{user}, message{bashExecution}, message{custom}, message{branchSummary} with no §4.3 kind assignment; CC tail parses attachment, ai-title, file-history-snapshot with no mapping (the CC tail mapping covers assistant/user-with-tool_result/user-prompts/queue-operation/mode/permission-mode only). The §12.3 fallback routes only 'unknown line types' to custom — these are known, parsed types, so their kind assignment is undefined by the text.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:74",
+          "snippet": "transcript line union: user/assistant/attachment/ai-title/mode/permission-mode/queue-operation/file-history-snapshot/…"
+        },
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "CC transcripts (tail): assistant lines→assistant_message (usage attached; tool_use blocks additionally emit tool_start identities for pairing) · user lines with tool_result→tool_end enrichment · user prompts→user_prompt · queue-operation/mode/permission-mode→custom"
+        },
+        {
+          "path_line": "DESIGN.md:281",
+          "snippet": "12.3 Schema drift (CC/PI update): unknown line types → `custom` kind (visible, not lost)"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "G3 attributes byte-capping to the emitters, but neither emitter contract contains a truncation step: the shim pipeline is read→wrap→POST→exit and the identity rule says it 'forwards stdin verbatim as payload' (verbatim forwarding directly contradicts emitter-side capping); the PI extension's delivery spec (queue/batch/POST/ring-buffer) states no caps. The caps exist only as the §11.3 content policy ('stored with byte caps', plus an ingest-sounding 'batch request ≤4MB') referenced from the envelope's payload field — the document never names the component that executes truncation.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:14",
+          "snippet": "G3: Observability can never harm the observed: emitters are fire-and-forget, always-exit-0, byte-capped, and the system makes zero LLM calls and zero external network calls by default."
+        },
+        {
+          "path_line": "DESIGN.md:59",
+          "snippet": "read stdin fully → wrap as envelope → `fetch POST http://127.0.0.1:27487/api/ingest/cc` with `AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally"
+        },
+        {
+          "path_line": "DESIGN.md:60",
+          "snippet": "The shim forwards stdin verbatim as `payload` and hoists only `source_app` (= leaf dir name of `cwd`) and `ts`."
+        },
+        {
+          "path_line": "DESIGN.md:66",
+          "snippet": "Delivery: in-memory queue, batch ≤50 events or 500ms, `fetch POST http://127.0.0.1:27487/api/ingest/pi` fire-and-forget with 2s abort; on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick"
+        },
+        {
+          "path_line": "DESIGN.md:98",
+          "snippet": "\"payload\": { \"raw, source-shaped JSON (byte-capped per 11.3)\" },"
+        },
+        {
+          "path_line": "DESIGN.md:271",
+          "snippet": "prompts, tool args/results stored with byte caps — text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB (disler's truncateToBytes pattern, `…[truncated N bytes]` suffix)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The tailer's backpressure interface is undefined: §5.2's only stated mechanism is an HTTP 503 with Retry-After from ingest, and the same sentence asserts 'tailer pauses and resumes' — but the tailer runs inside the server process and the text says only that it 'emits the SAME canonical envelopes as push paths' without stating its transport. If it enqueues directly, no queue-depth signal or pause trigger is defined for it (503 is an HTTP response it would never see); if it POSTs to its own HTTP endpoint, that loop is nowhere stated. The envelope's ingest_path enum ('hook | ext | tail') confirms tail envelopes exist but not their route.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1` (emitters drop-and-continue by design; tailer pauses and resumes — it can always catch up later from files)."
+        },
+        {
+          "path_line": "DESIGN.md:71",
+          "snippet": "Runs inside the server process."
+        },
+        {
+          "path_line": "DESIGN.md:75",
+          "snippet": "The tailer emits the SAME canonical envelopes as push paths, marked `ingest_path: \"tail\"`."
+        },
+        {
+          "path_line": "DESIGN.md:104",
+          "snippet": "\"ingest_path\": \"hook | ext | tail\""
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC48's recommended resolution is directionally supported by text already in the document: ingest-side authoritative capping matches §11.3's existing ingest-side content transformation (ARGUS_REDACT_CONTENT switches ingest to metadata-only) and the envelope's pointer to 11.3; extension-side caps match the extension being modeled on disler's work whose truncateToBytes pattern §11.3 cites; keeping the shim dumb matches 'forwards stdin verbatim'; and tailer direct-enqueue with pause/resume matches the in-process tailer, the existing 'tailer pauses and resumes' grant, and tail_state byte offsets that make resume mechanical.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:271",
+          "snippet": "`ARGUS_REDACT_CONTENT=1` switches ingest to metadata-only (drops prompt/content/args bodies, keeps names/counts/hashes)."
+        },
+        {
+          "path_line": "DESIGN.md:64",
+          "snippet": "Modeled on disler's `pi-agent-observability` extension + the local `json-stream.ts` prototype."
+        },
+        {
+          "path_line": "DESIGN.md:60",
+          "snippet": "The shim forwards stdin verbatim as `payload`"
+        },
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "tailer pauses and resumes — it can always catch up later from files"
+        },
+        {
+          "path_line": "DESIGN.md:73",
+          "snippet": "on change, read from stored byte offset"
+        },
+        {
+          "path_line": "DESIGN.md:148",
+          "snippet": "tail_state(path TEXT PRIMARY KEY, byte_offset INT, size INT, mtime INT, head_sha TEXT);"
+        }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "'1:1 by name' (DESIGN.md:114) is read as 'each §3.2 subscription maps to the §4.2 kind of the same name' — consistent with every other §4.3 mapping being written as explicit event→kind arrows; no alternative referent for 'name' is defined in §4.3.",
+    "The numbered copy is a faithful 1:1 line numbering of the raw snapshot (spot-verified against raw lines 12-17, 54-115, 148-175, 269-284).",
+    "'Lacks any mapping' is scoped to §4.3 (the section the doc marks 'normative'); kind usages elsewhere (pairing rule, status machine) are treated as corroborating intent, not as mappings."
+  ],
+  "refutations": [
+    "A charitable reading of '1:1 by name' as 'one subscription → one correspondingly-named kind, obvious renames implied' downgrades seam (1) from contradiction to loose wording; the pairing rule (DESIGN.md:115, toolCallId normalized to payload.call_id) shows the architecture already assumes tool_call/tool_result land as tool_start/tool_end — so the system is buildable and only the mapping sentence is defective.",
+    "§11.3's 'stored with byte caps' (DESIGN.md:271) plus the envelope pointer '(byte-capped per 11.3)' (DESIGN.md:98) admits a reading where the caps were always intended at the ingest/storage boundary — under that reading G3's defect is the single word 'emitters' (DESIGN.md:14), not a missing mechanism, and 'batch request ≤4MB' already reads as an ingest-side request limit.",
+    "§5.2's 503 clause can be read as describing only the HTTP ingest surface, with the parenthetical 'tailer pauses and resumes' (DESIGN.md:156) describing a separate internal mechanism — making the tailer seam underspecification rather than a literal contradiction; no sentence forces the tailer through HTTP.",
+    "CC48's recommended mapping table includes 'tool_execution_end', a name that appears nowhere in the subject (the §3.2 list at DESIGN.md:65 contains only tool_call/tool_result among tool events) — that entry is new material, not a restatement of the doc, and should be dropped or sourced before adoption.",
+    "CC48's 'thinking blocks→thinking' has no producer anywhere in the subject text: no §3.2 subscription exposes thinking content and the only thinking-adjacent token is the parser line type thinking_level_change (DESIGN.md:74), a level-change record, not content — so the 'cheaply fixable' framing weakens for the thinking kind; making it real requires a new capture step (or the kind stays reserved/producer-less)."
+  ],
+  "follow_up_questions": [
+    "Where do byte caps execute for the native http-type hook path (DESIGN.md:58), which bypasses the shim entirely — does ingest-authoritative capping cover all three push routes including {\"type\":\"http\"} hooks?",
+    "Should PI tail message{user} map to user_prompt, mirroring the CC tail mapping (DESIGN.md:113)? It is parsed (DESIGN.md:74) but unmapped (DESIGN.md:114).",
+    "Is the 30s heartbeat (DESIGN.md:78) emitted as kind=heartbeat by the extension's own timer, and should §3.2/§4.3 declare it so the heartbeat kind has a documented producer?",
+    "What resume threshold/hysteresis does the tailer use after a backpressure pause — only the >10k pause bound exists in the text (DESIGN.md:156); CC48's <5k resume is a new number needing ratification.",
+    "Does the §12.3 unknown→custom fallback (DESIGN.md:281) also apply to KNOWN parsed line types that lack a §4.3 mapping (PI: session, thinking_level_change, message{user|bashExecution|custom|branchSummary}; CC: attachment, ai-title, file-history-snapshot), or are those rows dropped?"
+  ],
+  "open_unknowns": [
+    "The tailer's transport into storage (HTTP POST to its own ingest endpoint vs direct writer-queue enqueue) — the text says only 'emits' (DESIGN.md:75); evidence-silent.",
+    "The execution locus of the §11.3 byte caps (extension, shim, or ingest handler) — 'stored with byte caps' (DESIGN.md:271) and '(byte-capped per 11.3)' (DESIGN.md:98) name no component.",
+    "Whether PI's actual extension API exposes the §3.2 event names, a tool_execution_end event, or any thinking-content event — outside this evidence corpus; the subject doc is the only source available.",
+    "The intended kind for parsed-but-unmapped tail line types (PI session header, thinking_level_change, message{user|bashExecution|custom|branchSummary}; CC attachment/ai-title/file-history-snapshot) — undefined in the text.",
+    "Whether 'seq' gap detection (DESIGN.md:67) interacts with extension-side drops under backpressure (ring-buffer drop-oldest, DESIGN.md:66) — the doc does not state how dropped seq numbers are distinguished from in-flight gaps."
+  ]
+}

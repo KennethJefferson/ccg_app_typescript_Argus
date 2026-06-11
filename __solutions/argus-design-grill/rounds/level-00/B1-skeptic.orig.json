@@ -1,0 +1,264 @@
+{
+  "persona": "skeptic",
+  "question_id": "B1",
+  "answer": "I cannot refute the four holes — all four verify against the text, and two are worse than stated. Hole 1 amplifies: because the priority rule makes needs_you outrank done (DESIGN.md:174), a denied/abandoned permission pins a session at the top of the fleet even after SessionEnd is ingested — an ENDED session shown amber forever. Hole 4 generalizes: the limbo is not confined to 'no-liveness sessions' — any session whose liveness artifact is PRESENT but STALE (one dropped 30s heartbeat, which the design makes droppable by design via the ring buffer and 503 backpressure; or a registry updatedAt whose refresh cadence is never verified) fails working, both idle clauses, and done simultaneously; and the spec defines stickiness only for error, so behavior on predicate-miss is undefined. My refutation effort therefore targets CC48's fix, which fails on five fronts. (1) SELF-DEFEATING SUCCESSOR RULE: in the recommended hooks+tail deployment, the transcript already contains the assistant tool_use line while the permission is pending — 169's own tail-only fallback presumes exactly this — so within one ~400ms–2s poll the tailer inserts an assistant_message row (plus a tool_start identity per 113) that is 'subsequent' under the only ordering the design sanctions for derivation (arrival/rowid, 12.6); the implicit clear fires ~1–2s after needs_you is set, every time. Dedup does not save it: CC hooks emit no assistant_message push row, so the tail copy inserts as new. Successor-clearing as specified destroys exactly the detection it exists to rescue; making it safe requires ts-ordering (which 12.6 rejects for derivation) or ingest_path/agent_id/call_id scoping the fix never states. (2) DEAD CODE: the denied branch keys on PermissionDenied, which is doc-only — not in the verified 14 the installer writes for v2.1.170 — and even when a newer binary emits it, §4.3 lands it as kind=custom; the fix specifies no remap. (3) CONTRADICTORY KNOBS: the 30-min attention expiry kills the flagship scenario (the design's stated value is eliminating 20-minute-class silent waits, sorted oldest-first), while the false-pin problem it exists to bound (ended/dead sessions stuck needs_you because session_end and tool_end are absent from the successor list and needs_you outranks done) demands an expiry far SHORTER than 30 min. No single expiry value is simultaneously short enough to unpin dead sessions and long enough to preserve real overnight waits — the parameter cannot be tuned into correctness. The fix also never defines the post-expiry state: a still-blocked CC session (zero events flowing, registry file present-but-stale) lands in exactly the hole-4 limbo, and (d) does not catch it because (d) is scoped to no-liveness sessions only. THE MACHINE REMAINS NON-TOTAL AFTER THE FIX. (4) Fix (b) swaps false-working for false-idle: with heartbeats excluded, PI emits nothing during a long generation (message_update is deliberately never subscribed) and CC emits nothing between PreToolUse and PostToolUse, so any >60s generation/tool span renders idle while tokens burn — and under (d) in tail-only mode, a single >5min turn renders DONE mid-generation. The design owns the in-flight machinery (call_id pairing, open turns) and neither §6.1 nor the fix uses it for working. (5) Fix (d) inherits a fifth, unlisted hole: session recency derives from max(received_at) (12.6), so the initial 30-day backfill scan marches every dead historical session through working(60s)→idle(4min)→done on first boot — a ghost-working parade the ladder formalizes rather than fixes. Verdict: the defect cluster is confirmed, but the recommended answer is not a repair — it is a different broken machine. A total fix needs (i) an explicit ordering relation for 'subsequent' that excludes tail-backfill echoes, (ii) agent_id/call_id scoping, (iii) an in-flight predicate from unpaired tool_start/open turn, (iv) a recency clock based on event ts not received_at, and (v) a defined else-state — none of which the fix as stated contains.",
+  "claims": [
+    {
+      "claim": "Hole 1 confirmed and amplified: permission_decision exists in the kind enum but no §4.3 mapping (CC hooks, CC tail, PI) ever produces it, so the only clearer of a pending permission_request is a same-call_id tool_end; a denied/abandoned permission never gets one, and because needs_you outranks done in the priority rule, the session stays needs_you even after session_end is ingested.",
+      "evidence": [
+        { "path_line": "DESIGN.md:109", "snippet": "tool_start tool_end permission_request permission_decision notification stop" },
+        { "path_line": "DESIGN.md:112", "snippet": "PermissionRequest→permission_request · Notification→notification · Stop→stop" },
+        { "path_line": "DESIGN.md:169", "snippet": "permission_request with no matching permission_decision/tool_end for the same call_id yet" },
+        { "path_line": "DESIGN.md:174", "snippet": "Priority on ties: needs_you > error > working > idle > done" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hole 2 confirmed and sharpened: the 30s PI heartbeat defeats BOTH idle clauses, not just the first — it satisfies 'any event in the last 60s' (blocking clause 1's 'no events for >60s') AND continually overwrites the session's last kind (blocking clause 2's 'last kind ∈ {stop, turn_end}'). The same artifact is simultaneously required for idle ('heartbeat fresh <60s') and fatal to it.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "PI: argus-pi heartbeat event every 30s while a session is open" },
+        { "path_line": "DESIGN.md:170", "snippet": "any event in the last 60s and not needs_you" },
+        { "path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s) but no events for >60s; ALSO any session whose last kind ∈ {stop, turn_end} and silence >60s" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hole 3 confirmed: the notification branch of needs_you carries no clearing predicate — the 'no matching permission_decision/tool_end for the same call_id yet' qualifier is grammatically and semantically scoped to permission_request (notifications have no call_id), and no other clause in §6.1 mentions clearing a notification-triggered needs_you.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "OR notification with notification_type ∈ {permission_prompt, idle_prompt, elicitation_dialog}" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hole 4 confirmed AND broader than the question states: the 60s–5min limbo also swallows liveness-PRESENT sessions whenever the freshness conjunct fails — e.g. a PI session 61–299s after its last heartbeat (heartbeat drops are by design: drop-oldest ring buffer, 503 drop-and-continue) or a CC session whose registry file exists but whose updatedAt refresh cadence (unverified) goes stale: not working (>60s silence), not idle clause 1 (not 'alive'), not idle clause 2 (last kind ∉ {stop, turn_end}), not done (liveness artifact still present or silence <5min). Fix (d) keys the ladder on the 'no-liveness' session class and therefore does not cover this; the machine is non-total even post-fix.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "presence + `updatedAt` freshness = alive" },
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick" },
+        { "path_line": "DESIGN.md:156", "snippet": "if queue >10k events, ingest returns 503 with `Retry-After: 1` (emitters drop-and-continue by design" },
+        { "path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s) but no events for >60s" },
+        { "path_line": "DESIGN.md:172", "snippet": "session_end/agent_end seen; OR liveness source gone AND silence >5min" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Fix (a)/(c)'s implicit-clear is self-defeating in the recommended hooks+tail deployment: the transcript contains the assistant tool_use line WHILE the permission is pending (the design's own tail-only fallback presumes this), the tailer polls at 400ms and emits it as assistant_message plus a tool_start identity, and the design's sanctioned derivation ordering is arrival (rowid) — so those tail rows are 'subsequent' to the hook's permission_request and clear needs_you within ~1–2s of it being set, while the dialog still blocks the agent.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "last entry is an assistant tool_use with no tool_result for ≥5s" },
+        { "path_line": "DESIGN.md:113", "snippet": "assistant lines→assistant_message (usage attached; tool_use blocks additionally emit tool_start identities for pairing)" },
+        { "path_line": "DESIGN.md:72", "snippet": "usePolling: true, interval: 400" },
+        { "path_line": "DESIGN.md:284", "snippet": "ordering uses server rowid (arrival) for the stream and `ts` for display" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Cross-path dedup does not rescue the tail-echo race: §5.3 enrichment-dedup requires a push copy to merge into, but CC hooks produce NO assistant_message push rows (no assistant-message hook exists among the 14), so the tail assistant_message inserts as a brand-new row and counts as a successor.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "deduplicated where a shared key exists: assistant messages by (session_id, message uuid/responseId)" },
+        { "path_line": "DESIGN.md:112", "snippet": "PostToolUse→tool_end(status=ok) · PostToolUseFailure→tool_end(status=error)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Fix (a)'s denied branch is dead code on the reference machine: PermissionDenied is explicitly a doc-only event on newer builds, the installer writes only events the installed binary (v2.1.170, 14 events) supports, and even when emitted, §4.3 maps unknown hook names to kind=custom — the fix specifies no remap from custom(name=PermissionDenied) to a decision.",
+      "evidence": [
+        { "path_line": "DESIGN.md:57", "snippet": "Newer doc-only events (PostCompact, StopFailure, PermissionDenied, …) are forward-compatible" },
+        { "path_line": "DESIGN.md:57", "snippet": "Installer writes ONLY events the installed binary supports" },
+        { "path_line": "DESIGN.md:112", "snippet": "unknown→custom(name=hook_event_name)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Fix (a)'s implicit-clear is not agent_id- or call_id-scoped: hook stdin and the envelope both carry agent_id for subagent context under the SAME session_id, so a parallel subagent's (or parallel tool's) tool_start/user-visible activity falsely clears a still-pending main-thread permission — false 'working' while the dialog still blocks.",
+      "evidence": [
+        { "path_line": "DESIGN.md:60", "snippet": "optional `agent_id`/`agent_type` (subagent context)" },
+        { "path_line": "DESIGN.md:92", "snippet": "\"agent_id\": \"subagent id | null (main thread)\"" },
+        { "path_line": "DESIGN.md:115", "snippet": "Pairing rule: tool_start/tool_end pair on `tool_use_id` (CC) / `toolCallId` (PI), normalized to `payload.call_id`" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Fix (a)'s 30-min stale-expiry contradicts the product's flagship scenario: the design justifies its needs_you machinery by the 20-minute-class silent waits it eliminates and sorts attention oldest-first (longest waits are first-class, not expirable); a 30-min expiry guarantees the longest, most-forgotten waits exit NEEDS YOU exactly when attention matters most.",
+      "evidence": [
+        { "path_line": "DESIGN.md:316", "snippet": "acceptable vs the 20-min silent waits it eliminates" },
+        { "path_line": "DESIGN.md:174", "snippet": "`attention_since` records entry into needs_you (fleet sorts by it; oldest wait first)" },
+        { "path_line": "DESIGN.md:224", "snippet": "needs_you cards: amber edge glow + sort-to-top by attention_since" },
+        { "path_line": "DESIGN.md:12", "snippet": "grouped attention-first (Needs You → Working → Idle → Done)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Fix (b) trades false-working for false-idle: with heartbeats excluded from activity, PI emits nothing between turn_start/tool_call and message_end/tool_result (message_update is deliberately never subscribed) and CC emits nothing between PreToolUse and PostToolUse, so any generation or tool span >60s renders 'idle' while the agent is actively running; §6.1 and the fix both ignore the in-flight signals the design already defines (unpaired tool_start within 10min, open turn).",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "`message_end` (assistant only — NEVER `message_update`" },
+        { "path_line": "DESIGN.md:171", "snippet": "but no events for >60s" },
+        { "path_line": "DESIGN.md:115", "snippet": "unpaired tool_start older than 10min is rendered as abandoned (status=unknown), never blocks anything" },
+        { "path_line": "DESIGN.md:312", "snippet": "the 5s-inferred needs_you heuristic has false positives (long-running tools)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Fix (d) formalizes a ladder over the wrong clock: the design computes session recency from max(received_at), and the tailer's initial scan ingests up to 30 days of history at startup — so every dead historical session's last_event_at becomes 'now' at first boot and walks working(60s)→idle(4min)→done(>5min) through the fleet. Neither the question's hole list nor the fix addresses the ts-vs-received_at basis of 'silence'.",
+      "evidence": [
+        { "path_line": "DESIGN.md:284", "snippet": "sessions' `last_event_at` uses max(received_at)" },
+        { "path_line": "DESIGN.md:72", "snippet": "an initial full scan ingests history within the same window" },
+        { "path_line": "DESIGN.md:170", "snippet": "any event in the last 60s and not needs_you" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The call_id correlation underpinning both the original clearer (169) and fix (a)'s allowed-branch is an unverified dependency: the design's own enumeration of hook stdin fields lists tool_name/tool_input/tool_response but never a tool_use_id, while the pairing rule asserts pairing on tool_use_id (CC); if v2.1.170 hook payloads lack the id, allowed-permission clearing degrades to fuzzy tool_name matching, unsound under parallel tool calls.",
+      "evidence": [
+        { "path_line": "DESIGN.md:60", "snippet": "plus event-specific fields (`tool_name`, `tool_input`, `tool_response`, `notification_type`, `trigger`, …)" },
+        { "path_line": "DESIGN.md:115", "snippet": "Pairing rule: tool_start/tool_end pair on `tool_use_id` (CC) / `toolCallId` (PI), normalized to `payload.call_id`" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Predicate-miss behavior is undefined in §6.1: only error is declared sticky ('until any later successful event'); the spec never states whether a session keeps its prior status when no predicate matches on a 5s sweep, which is exactly the case holes 4 and the post-expiry state fall into — the fix adds states' entry rules but still no else-clause or stickiness contract.",
+      "evidence": [
+        { "path_line": "DESIGN.md:173", "snippet": "error is sticky until any later successful event" },
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "Heartbeat events are persisted as events-table rows (kind=heartbeat is in the §4.2 enum and §3.4 calls it an 'event'); if heartbeats are instead held out-of-band, hole 2 dissolves but then §6.1's 'heartbeat fresh <60s' references a channel the envelope and storage never define — a different spec hole.",
+    "'Subsequent' in CC48's fix, being unspecified, is read under the design's own derivation-ordering stance: arrival order / received_at per §12.6, which explicitly distrusts emitter ts for status derivation.",
+    "The 60s/5min recency predicates are computed from sessions.last_event_at, the only recency column the schema defines (and which §12.6 pins to max(received_at)).",
+    "needs_you predicates are evaluated over stored session history (the word 'yet' in line 169 implies a history scan), not merely the latest event — under a latest-event-only reading hole 3 shrinks but hole 1's pinning survives via the unresolved permission_request.",
+    "CC's sessions/<pid>.json continues to exist (presence) while the process is blocked on a permission dialog; whether updatedAt refreshes during the block is unknown and load-bearing for the post-expiry state."
+  ],
+  "refutations": [
+    {
+      "target": "CC48 fix (a)+(c) — successor-based implicit clear",
+      "refutation": "Self-defeating in the recommended hooks+tail deployment: the pending tool_use's assistant transcript line (already on disk per 169's own tail fallback premise) is ingested by the 400ms tailer as assistant_message + tool_start identity rows that are arrival-subsequent to the hook's permission_request, firing the implicit clear ~1–2s after needs_you is set — every pending permission self-clears while the dialog still blocks. Salvageable only by ts-ordering (rejected by 12.6 for derivation) or by ingest_path/agent_id/call_id scoping the fix never states.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "last entry is an assistant tool_use with no tool_result for ≥5s" },
+        { "path_line": "DESIGN.md:113", "snippet": "tool_use blocks additionally emit tool_start identities for pairing" },
+        { "path_line": "DESIGN.md:284", "snippet": "skewed emitter clocks cannot wedge status derivation" }
+      ],
+      "severity": "critical"
+    },
+    {
+      "target": "CC48 fix (a) — successor list composition",
+      "refutation": "The clear list 'user_prompt/assistant_message/tool_start/stop' omits tool_end AND session_end. Omitting tool_end: in hook-only partial service (each path is 'sufficient for partial service'), an APPROVED permission's twin notification(permission_prompt) stays uncleared after the tool completes (hooks emit no assistant_message) until the next tool_start or stop — false needs_you for minutes after the user already answered. Omitting session_end: a session that ends with a pending notification-needs_you has no successor at all.",
+      "evidence": [
+        { "path_line": "DESIGN.md:54", "snippet": "Any subset may be active; each is sufficient for partial service" },
+        { "path_line": "DESIGN.md:112", "snippet": "PermissionRequest→permission_request · Notification→notification · Stop→stop" }
+      ],
+      "severity": "high"
+    },
+    {
+      "target": "CC48 fix (a) — denied branch",
+      "refutation": "Dead code on the machine this design ships for: PermissionDenied is doc-only on newer builds, the installer's allowlist for v2.1.170 is the 14 verified events, and an unknown hook name arrives as kind=custom — the fix never specifies remapping custom(name=PermissionDenied) into a permission_decision, so even forward-compatibly the denied path produces no decision row.",
+      "evidence": [
+        { "path_line": "DESIGN.md:57", "snippet": "Newer doc-only events (PostCompact, StopFailure, PermissionDenied, …) are forward-compatible" },
+        { "path_line": "DESIGN.md:112", "snippet": "unknown→custom(name=hook_event_name)" }
+      ],
+      "severity": "high"
+    },
+    {
+      "target": "CC48 fix (a) — scoping",
+      "refutation": "Implicit clear is session-scoped, not agent/call-scoped: subagent and parallel-tool events share session_id (agent_id is carried in hook stdin and the envelope), so unrelated concurrent activity clears a still-blocking main-thread permission — false 'working' that re-creates the silent-wait failure the product exists to eliminate.",
+      "evidence": [
+        { "path_line": "DESIGN.md:60", "snippet": "optional `agent_id`/`agent_type` (subagent context)" },
+        { "path_line": "DESIGN.md:92", "snippet": "\"agent_id\": \"subagent id | null (main thread)\"" }
+      ],
+      "severity": "high"
+    },
+    {
+      "target": "CC48 fix (a) — 30-min stale-expiry",
+      "refutation": "The two jobs assigned to the single expiry knob are contradictory: bounding false pins (dead/denied sessions stuck needs_you above done per the priority rule) demands a SHORT expiry, while preserving the flagship use case (overnight/20-min-class forgotten waits, sorted oldest-first) demands a LONG one. 30 min is wrong for both: a dead session squats at the top of the fleet for half an hour, and a genuine 31-minute wait silently leaves NEEDS YOU. No value of this parameter makes the design correct — the mechanism, not the number, is wrong.",
+      "evidence": [
+        { "path_line": "DESIGN.md:174", "snippet": "Priority on ties: needs_you > error > working > idle > done" },
+        { "path_line": "DESIGN.md:316", "snippet": "acceptable vs the 20-min silent waits it eliminates" },
+        { "path_line": "DESIGN.md:224", "snippet": "needs_you cards: amber edge glow + sort-to-top by attention_since" }
+      ],
+      "severity": "critical"
+    },
+    {
+      "target": "CC48 fix (a) — post-expiry state",
+      "refutation": "Undefined where it lands: after expiry, a still-blocked CC session emits no events (the agent loop is frozen on the dialog), its registry file is present but of unverified freshness, and its last kind (permission_request/notification) is not in {stop, turn_end} — it fails working, both idle clauses, and done, i.e. it falls into exactly the hole-4 limbo, and fix (d) cannot catch it because (d) is scoped to no-liveness sessions while this session HAS a (stale) liveness source.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "presence + `updatedAt` freshness = alive" },
+        { "path_line": "DESIGN.md:171", "snippet": "ALSO any session whose last kind ∈ {stop, turn_end} and silence >60s" },
+        { "path_line": "DESIGN.md:172", "snippet": "OR liveness source gone AND silence >5min" }
+      ],
+      "severity": "critical"
+    },
+    {
+      "target": "CC48 fix (b) — heartbeat exclusion",
+      "refutation": "A blunt instrument that converts permanent false-working into recurring false-idle: PI's event design guarantees >60s silent gaps during long generations (message_update is never subscribed) and long tool runs (tool_call → silence → tool_result), and CC is silent between PreToolUse and PostToolUse — so an agent burning tokens for 2 minutes displays IDLE. The correct predicate (in-flight = unpaired tool_start <10min OR open turn) is constructible from machinery the design already specifies (call_id pairing, turn_start/turn_end) and appears in neither §6.1 nor the fix.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "`message_end` (assistant only — NEVER `message_update`" },
+        { "path_line": "DESIGN.md:115", "snippet": "normalized to `payload.call_id`" },
+        { "path_line": "DESIGN.md:171", "snippet": "but no events for >60s" }
+      ],
+      "severity": "high"
+    },
+    {
+      "target": "CC48 fix (b) — wording gap",
+      "refutation": "'Exclude kind=heartbeat from all activity predicates' does not bind the 'last kind' SELECTOR used by idle clause 2: if heartbeats still overwrite last kind, 'last kind ∈ {stop, turn_end}' remains permanently false for PI extension sessions and idle clause 2 stays unreachable — the original hole survives the fix through a definitional crack between predicate and selector.",
+      "evidence": [
+        { "path_line": "DESIGN.md:171", "snippet": "ALSO any session whose last kind ∈ {stop, turn_end} and silence >60s" },
+        { "path_line": "DESIGN.md:78", "snippet": "PI: argus-pi heartbeat event every 30s while a session is open" }
+      ],
+      "severity": "medium"
+    },
+    {
+      "target": "CC48 fix (d) — scope error",
+      "refutation": "Totality is claimed but not delivered: (d)'s ladder covers only the 'no-liveness' session CLASS, while the actual gap is the three-valued reality of the alive predicate (fresh / stale-but-present / gone) crossed with last-kind. A PI session 61–299s after one dropped heartbeat (drops are by design: ring buffer, 503 drop-and-continue) or a CC session with a present-but-stale registry file matches NO state post-fix. The machine remains partial; the only total fix is a defined else-state or an explicit stickiness contract, which the fix does not contain.",
+      "evidence": [
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest)" },
+        { "path_line": "DESIGN.md:156", "snippet": "emitters drop-and-continue by design" },
+        { "path_line": "DESIGN.md:78", "snippet": "Sessions with no liveness source degrade to event-recency heuristics (§6)." }
+      ],
+      "severity": "critical"
+    },
+    {
+      "target": "CC48 fix (d) — silence clock",
+      "refutation": "The ladder runs on a clock that lies during backfill: recency is max(received_at) per §12.6 and the tailer's initial scan ingests 30 days of history at startup, so on first boot (and any re-mount/re-install) every dead historical session becomes 'working' for 60s, 'idle' for 4 minutes, then 'done' — a fleet full of ghosts. The fix's 'regardless of last kind' guarantees the parade. Correctness requires basing silence on event ts (with a skew guard) or exempting ingest_path=tail backfill, neither of which is stated.",
+      "evidence": [
+        { "path_line": "DESIGN.md:284", "snippet": "sessions' `last_event_at` uses max(received_at)" },
+        { "path_line": "DESIGN.md:72", "snippet": "an initial full scan ingests history within the same window" }
+      ],
+      "severity": "high"
+    },
+    {
+      "target": "CC48 fix (d) — false done",
+      "refutation": "In tail-only mode (the zero-config baseline the product leads with), a single PI/CC turn whose generation plus tool span exceeds 5 minutes produces >5min of transcript silence — (d) declares the session DONE while it is actively mid-turn, then resurrects it to working when the next line lands. done is presented as terminal in the UI grouping; a flapping done is worse than an undefined state because it asserts a falsehood with confidence.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "Zero-config baseline: with NO changes to any agent config, the deck shows history + liveness" },
+        { "path_line": "DESIGN.md:65", "snippet": "`message_end` (assistant only — NEVER `message_update`" },
+        { "path_line": "DESIGN.md:172", "snippet": "OR liveness source gone AND silence >5min" }
+      ],
+      "severity": "high"
+    },
+    {
+      "target": "Design §6.1 + fix — both rest on an unverified payload contract",
+      "refutation": "Every call_id-based clause (the original 169 clearer, fix (a)'s allowed branch, the pairing rule) assumes v2.1.170 hook stdin carries a correlatable tool_use_id on PermissionRequest/PreToolUse/PostToolUse; the design's own field enumeration for hook stdin lists tool_name/tool_input/tool_response and never an id. Until the actual payloads are dumped and verified, the entire permission-clearing path — original and fixed — is built on an unproven field. Branch should be held UNRESOLVED until this is evidenced.",
+      "evidence": [
+        { "path_line": "DESIGN.md:60", "snippet": "plus event-specific fields (`tool_name`, `tool_input`, `tool_response`, `notification_type`, `trigger`, …)" },
+        { "path_line": "DESIGN.md:115", "snippet": "tool_start/tool_end pair on `tool_use_id` (CC)" }
+      ],
+      "severity": "high"
+    }
+  ],
+  "follow_up_questions": [
+    "Which ordering relation does 'subsequent' use in fix (a)/(c) — rowid, received_at, or emitter ts — and are ingest_path=tail rows excluded from successor-clearing? If ts is used, how is that reconciled with 12.6's rule that derivation must not depend on emitter clocks?",
+    "Produce a verified dump of v2.1.170 hook stdin for PermissionRequest, PreToolUse, and PostToolUse: is tool_use_id present and identical across them for the same call?",
+    "What state does a still-blocked session enter immediately after the 30-min attention expiry, and which §6.1 predicate produces it?",
+    "What refreshes updatedAt in ~/.claude/sessions/<pid>.json, at what cadence, and does it refresh while the process is blocked on a permission dialog — measured, not assumed?",
+    "Is 'any event in the last 60s' computed over event ts or received_at, and what suppresses the working→idle→done ghost parade during initial 30-day backfill?",
+    "Why are tool_end and session_end absent from the implicit-clear successor list — intentional or oversight?",
+    "Are heartbeat rows persisted in the events table (≈2,880/day per open session — retention and 1M-row budget implications) or held in memory only, and if in memory, what does 'heartbeat fresh <60s' in §6.1 formally read from?"
+  ],
+  "open_unknowns": [
+    "CC registry updatedAt refresh semantics (cadence; behavior while blocked on permission; whether the file is deleted on crash vs clean exit) — load-bearing for idle clause 1, done's 'liveness source gone', and the post-expiry state.",
+    "Presence of tool_use_id (or any correlatable id) in v2.1.170 hook payloads for PermissionRequest/PreToolUse/PostToolUse.",
+    "Whether §6.1 evaluation preserves prior status when no predicate matches (stickiness contract) — unspecified for every state except error.",
+    "Whether PI tail-only sessions surface any observable artifact while awaiting a permission/elicitation (if not, tail-only needs_you for PI rests entirely on the false-positive-prone 5s inference).",
+    "Whether heartbeat events are stored as events rows or side-channel state — determines if hole 2 is a storage-layer bug or a §6.1-wording bug, and what fix (b) must actually change."
+  ]
+}

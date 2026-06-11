@@ -1,0 +1,215 @@
+{
+  "schema": "interview-answer",
+  "persona": "skeptic",
+  "question_id": "B13",
+  "round": 1,
+  "question": "Who is authorized to make operational decisions in ARGUS, and are authority boundaries explicit between human operator, local agents, UI, API clients, hooks, and PI extension code?",
+  "verdict": "refuted",
+  "verdict_detail": "Two-part ruling. (1) The question's PREMISE verifies: the document never states decision ownership. There is no §8.1; §8 carries only an endpoint block plus an `Auth:` and a `CORS:` bullet, with no principal taxonomy, no role/owner field in any schema, and the sole authority primitive being a single OPTIONAL shared bearer token that is OFF by default (C1-C3). (2) CC48's recommended 'explicit §8.1 authority matrix' is REFUTED both as a citation (the section does not exist — the matrix is invented, so by the document boundaries are NOT explicit, R1) and as a fix: 'human-only mutations gated by ARGUS_TOKEN' is false in the shipped default where the token is off and the mutable endpoints are open to any loopback client (R2); 'agents = GET only' cannot survive agents that run AS the user and can read the token out of the host .env, after which the identical token check (DESIGN.md:213) grants them every PUT/POST — there is no per-principal identity to confine them (R3); enabling the token CONTRADICTS the capture plane because the shim 'never reads anything but stdin' and the PI extension attach no token, so auth-on rejects emitter ingest while auth-off lets anyone forge it (R4); 'emitters = ingest-append only by construction' misstates HTTP — an emitter is just a client and nothing on the wire confines it to /api/ingest (R5); 'UI = bearer privileges' never says where the browser GETS the bearer, and the one documented channel (?token= in the SSE URL) is the highest-leak channel for a deck whose entire purpose is to be displayed and screenshotted (R6); and on a single-user, no-accounts box the six listed principals all collapse, to the server, into 'a loopback client that has the shared token or not,' so a row-per-principal matrix is descriptive intent, not an enforceable boundary — theater on the token axis, which is a single global bit (R7). The two highest-consequence authorities (installer writes to settings.json; in-process PI extension code) are bounded only by description and a bypassable --yes confirm, not by enforcement (R8). Direction (an honest perimeter statement and a reconciled auth rule) is plausible; the matrix as stated overclaims enforcement the box cannot deliver. Residuals O1-O6 are UNRESOLVED.",
+  "answer_summary": "By the document, no one is named as the owner of any operational decision and no authority boundary is drawn between the six principals the question lists. The doc's only governance text is a single OPTIONAL shared token (DESIGN.md:213), off by default (DESIGN.md:263), over a loopback-only API (DESIGN.md:47) on a box with explicitly no accounts (DESIGN.md:21, 269). That token is a deployment-perimeter secret, not an identity: the same X-Argus-Token check gates every caller, so the server cannot tell a human's browser from a CC agent from any local script. CC48's recommended answer cites a §8.1 that does not exist and asserts an enforced human/agent/UI/emitter matrix; but the gate is off by default (mutations open), the token lives in a file any user-context agent can read (so 'agents = GET only' is convention not mechanism), turning the token ON breaks emitter ingest (shim/extension send no token), 'append-only by construction' is not a property HTTP provides, the browser's token-acquisition path is unspecified while the SSE ?token= channel leaks into history/logs/screenshots, and the installer's human-confirm is bypassable with --yes by any shell-capable principal. The premise is confirmed; the proposed matrix is theater on this single-user box unless restated honestly as 'perimeter, not per-actor authorization.'",
+  "claims": [
+    {
+      "id": "C1",
+      "text": "There is no §8.1 and no authority matrix anywhere. §8 is titled 'API surface'; its entire governance content is the endpoint block followed by exactly two bullets, `Auth:` and `CORS:`. No section enumerates principals (human/agent/UI/client/hook/extension), no schema carries a role/owner/actor field (the events and sessions DDL have source/source_app/ingest_path but no principal), and 'authorized'/'authority'/'role'/'permission' (as an access concept) appear nowhere. The document literally never states who owns a mutation.",
+      "citations": [
+        {"path_line": "DESIGN.md:193", "snippet": "## 8. API surface (all JSON; all GET endpoints are the in-harness agent API too)"},
+        {"path_line": "DESIGN.md:213", "snippet": "- Auth: if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`"},
+        {"path_line": "DESIGN.md:214", "snippet": "- CORS: same-origin only by default (UI is served by the same process); `ARGUS_CORS_ORIGIN` env to widen deliberately."},
+        {"path_line": "DESIGN.md:124", "snippet": "event_id TEXT UNIQUE NOT NULL, schema_version INT, source TEXT, source_app TEXT,"}
+      ]
+    },
+    {
+      "id": "C2",
+      "text": "The only access primitive is a single OPTIONAL shared bearer token, OFF by default — not an identity or role system. §8 default is 'token off,' §10.3 lists ARGUS_TOKEN '(off),' §11.1 calls it an 'optional shared token,' and the design has explicitly 'no accounts' / 'no account system.' So 'who is authorized' has no subject the system can distinguish: a caller is either presenting one shared secret or not. There is no per-principal identity on which any authority boundary could be drawn.",
+      "citations": [
+        {"path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off."},
+        {"path_line": "DESIGN.md:263", "snippet": "`ARGUS_PORT` (27487) · `ARGUS_TOKEN` (off)"},
+        {"path_line": "DESIGN.md:269", "snippet": "published on loopback only by default; no account system; optional shared token (§8)."},
+        {"path_line": "DESIGN.md:21", "snippet": "NOT multi-machine: single host. NOT a SaaS: no accounts, no cloud."}
+      ]
+    },
+    {
+      "id": "C3",
+      "text": "The mutable endpoints exist and their gating annotations are mutually inconsistent, which is itself proof that ownership is unstated. PUT /api/pricing is annotated '(auth-gated when token enabled)' while POST /api/admin/prune is annotated '(auth-gated)' with NO 'when token enabled' qualifier — yet the only auth mechanism (DESIGN.md:213) exists solely 'if ARGUS_TOKEN env set.' The prune label implies an always-on gate the default config does not provide; deleting events ('history is the product') therefore has no definite owner in the shipped posture.",
+      "citations": [
+        {"path_line": "DESIGN.md:208", "snippet": "GET  /api/pricing        + PUT /api/pricing/:pattern (auth-gated when token enabled)"},
+        {"path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)"},
+        {"path_line": "DESIGN.md:213", "snippet": "- Auth: if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`"},
+        {"path_line": "DESIGN.md:153", "snippet": "Retention: none by default (history is the product); `ARGUS_RETENTION_DAYS` env + \"Prune now\" maintenance endpoint delete events older than N days"}
+      ]
+    },
+    {
+      "id": "C4",
+      "text": "The concrete operational decisions in v1 are: edit the pricing table (rewrites every cost figure), prune/retention (deletes history), installer mutation of ~/.claude/settings.json (changes how the OBSERVED agent behaves), and destructive teardown. The document states an ownership posture for NONE of the runtime ones; only the installer batch family gets a 'USER actions … confirm' treatment, and even that is about who-initiates, not an enforced principal check at the endpoint. The decision surface is real and largely unowned.",
+      "citations": [
+        {"path_line": "DESIGN.md:186", "snippet": "editable in the UI (Settings → Pricing); every edit bumps `updated_at` and recomputation is on-demand (button), never silent."},
+        {"path_line": "DESIGN.md:153", "snippet": "\"Prune now\" maintenance endpoint delete events older than N days but keep session rollup rows forever."},
+        {"path_line": "DESIGN.md:259", "snippet": "These are USER actions; nothing in start.bat touches agent configs."},
+        {"path_line": "DESIGN.md:257", "snippet": "`teardown.bat` — `choice /C YN` confirm → `docker compose down -v --rmi all` (DESTROYS event history; says so)."}
+      ]
+    },
+    {
+      "id": "C5",
+      "text": "The product's stated philosophy is read-only / no-authority-over-agents ('Argus never spawns, wraps, steers, or blocks agents'), which narrows the v1 'operational decision' surface — but does NOT close the gap, because the same design still ships config-mutating installers (write into settings.json) and money/history-mutating endpoints with no owner. The non-goal removes agent-CONTROL authority; it does not supply the deck-side authorization the question asks about, and the document never claims it does.",
+      "citations": [
+        {"path_line": "DESIGN.md:20", "snippet": "NOT an orchestrator: Argus never spawns, wraps, steers, or blocks agents (the omnara postmortem rule: observe, don't wrap)."},
+        {"path_line": "DESIGN.md:58", "snippet": "Mechanism: per event, an entry in `~\\.claude\\settings.json` `hooks` arrays"},
+        {"path_line": "DESIGN.md:208", "snippet": "PUT /api/pricing/:pattern (auth-gated when token enabled)"},
+        {"path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)"}
+      ]
+    }
+  ],
+  "refutations": [
+    {
+      "id": "R1",
+      "target": "CC48: 'explicit §8.1 authority matrix' / 'mechanical endpoint × token matrix'",
+      "text": "The cited section does not exist. §8 ('API surface') contains the endpoint block and exactly two bullets — `Auth:` and `CORS:`; there is no `### 8.1`, no matrix, no principal table. CC48 answers 'are authority boundaries explicit?' by pointing at an artifact the document does not contain, which by itself confirms the question's premise: by the document, the boundaries are NOT explicit. A proposed-but-absent matrix cannot be the standing answer; it is a fix the design has not adopted.",
+      "citations": [
+        {"path_line": "DESIGN.md:193", "snippet": "## 8. API surface (all JSON; all GET endpoints are the in-harness agent API too)"},
+        {"path_line": "DESIGN.md:213", "snippet": "- Auth: if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token` (SSE accepts `?token=` because EventSource cannot set headers; documented as the one query-param exception). Default (loopback-only publish): token off."},
+        {"path_line": "DESIGN.md:214", "snippet": "- CORS: same-origin only by default (UI is served by the same process); `ARGUS_CORS_ORIGIN` env to widen deliberately."}
+      ]
+    },
+    {
+      "id": "R2",
+      "target": "CC48: 'human-only mutations gated by ARGUS_TOKEN'",
+      "text": "False in the shipped default and conditional always. The default posture is token OFF (DESIGN.md:213, 263), and the .env that ships with this machine's values is what runs — with the token off, nothing requires a header on any endpoint. Therefore PUT /api/pricing (rewriting every cost figure) and POST /api/admin/prune (deleting history) are reachable by ANY process on loopback with zero credential. 'Human-only' is not a property of the system; it is an outcome that holds only if the operator opts in to set ARGUS_TOKEN. The gate is opt-in decoration over an open default, not a standing boundary.",
+      "citations": [
+        {"path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off."},
+        {"path_line": "DESIGN.md:263", "snippet": "`ARGUS_PORT` (27487) · `ARGUS_TOKEN` (off)"},
+        {"path_line": "DESIGN.md:247", "snippet": "`.env` ships with this machine's values (`C:/Users/Tony Baloney/.claude`, `C:/Users/Tony Baloney/.pi/agent`) — forward slashes, quoted (space in path)."},
+        {"path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)"}
+      ]
+    },
+    {
+      "id": "R3",
+      "target": "CC48: 'agents = GET only' / 'agents are not given the token'",
+      "text": "Unenforceable against agents that run AS the user. The token is a file-resident env value (host .env, DESIGN.md:247; ARGUS_TOKEN env, DESIGN.md:263), and the entire design assumes local agents operate on the user's filesystem (it RO-mounts ~/.claude and ~/.pi precisely because that is where they live). An agent (or any script) running in the user's context can read .env — or `docker inspect` the container env — recover the token, set X-Argus-Token, and call any PUT/POST. The auth check at DESIGN.md:213 is identical for every caller; there is no client class, no per-principal identity, no role. 'Agents = GET only' is a convention about what the shipped emitters happen to do, not a mechanism that confines an agent. On this box, 'not given the token' is meaningless against a principal that can read files.",
+      "citations": [
+        {"path_line": "DESIGN.md:247", "snippet": "`.env` ships with this machine's values (`C:/Users/Tony Baloney/.claude`, `C:/Users/Tony Baloney/.pi/agent`)"},
+        {"path_line": "DESIGN.md:263", "snippet": "`ARGUS_PORT` (27487) · `ARGUS_TOKEN` (off)"},
+        {"path_line": "DESIGN.md:33", "snippet": "~\\.claude\\** , ~\\.pi\\agent\\** (read-only bind mounts)"},
+        {"path_line": "DESIGN.md:213", "snippet": "ALL non-healthz endpoints require header `X-Argus-Token`"}
+      ]
+    },
+    {
+      "id": "R4",
+      "target": "CC48: 'emitters = ingest-append only by construction' (auth coherence)",
+      "text": "Turning the token ON contradicts the capture plane, so the matrix is self-defeating. DESIGN.md:213 requires X-Argus-Token on ALL non-healthz endpoints — including the ingest endpoints — yet the CC shim 'never reads anything but stdin' and simply POSTs /api/ingest/cc (DESIGN.md:59), and the PI extension delivery POSTs /api/ingest/pi fire-and-forget (DESIGN.md:66); neither attaches a token, because the document gives them no token-acquisition path. Consequence: with auth ON, emitter ingest is rejected (push capture dies, violating the whole premise); with auth OFF, anyone on loopback can forge ingest. 'Ingest-append only by construction' holds in neither posture, and the document never reconciles DESIGN.md:213 with DESIGN.md:59/66.",
+      "citations": [
+        {"path_line": "DESIGN.md:213", "snippet": "if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`"},
+        {"path_line": "DESIGN.md:59", "snippet": "read stdin fully → wrap as envelope → `fetch POST http://127.0.0.1:27487/api/ingest/cc` with `AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally."},
+        {"path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin."},
+        {"path_line": "DESIGN.md:66", "snippet": "`fetch POST http://127.0.0.1:27487/api/ingest/pi` fire-and-forget with 2s abort"}
+      ]
+    },
+    {
+      "id": "R5",
+      "target": "CC48: 'ingest-append only by construction' (HTTP reality)",
+      "text": "Misstates what 'by construction' provides. An emitter is an ordinary HTTP client; the only thing confining the shim to /api/ingest is that the shipped code calls that one URL — nothing on the wire PREVENTS the same host from calling POST /api/admin/prune (DESIGN.md:211) or PUT /api/pricing/:pattern (DESIGN.md:208). Because publish is loopback for the entire host (DESIGN.md:47), every local process — the browser, every agent, any unrelated app — can reach all endpoints, bounded only by the optional shared token. 'Append-only by construction' would require the construction to forbid the other verbs; it does not. The append-only-ness is a description of the shim, not a constraint on principals.",
+      "citations": [
+        {"path_line": "DESIGN.md:47", "snippet": "Port: container 27487, published as `127.0.0.1:27487:27487` (loopback only)."},
+        {"path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)"},
+        {"path_line": "DESIGN.md:208", "snippet": "PUT /api/pricing/:pattern (auth-gated when token enabled)"},
+        {"path_line": "DESIGN.md:17", "snippet": "G6: In-harness: every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts (curl-able)."}
+      ]
+    },
+    {
+      "id": "R6",
+      "target": "CC48: 'UI = bearer privileges'",
+      "text": "The document never says where the browser GETS the bearer, and its one documented channel maximizes leakage. There is no login/account UI ('no accounts'; 'no account system'); the SPA is built at image build (DESIGN.md:46) while the token is a runtime env value (DESIGN.md:263), so it cannot be baked in; no typed-in / localStorage / cookie flow is described. For SSE the token must ride the URL ('?token= because EventSource cannot set headers,' DESIGN.md:213), which deposits it in browser history, the on-screen URL, the Network panel, and any server access log — for a deck whose ENTIRE purpose is to be displayed, screenshotted, and screen-shared ('mission control'; 'Every agent. Every move. Live.'). The sole documented token-delivery channel is the highest-leak one, and the document addresses neither the leak nor the acquisition path. 'UI = bearer privileges' assumes a bearer the UI has no stated way to hold.",
+      "citations": [
+        {"path_line": "DESIGN.md:213", "snippet": "SSE accepts `?token=` because EventSource cannot set headers; documented as the one query-param exception"},
+        {"path_line": "DESIGN.md:46", "snippet": "UI: React 19 + Vite + Tailwind v4 (built at image build; served static)."},
+        {"path_line": "DESIGN.md:269", "snippet": "no account system; optional shared token (§8)."},
+        {"path_line": "DESIGN.md:16", "snippet": "G5: Premium dark \"mission control\" aesthetic per the design tokens in §9 — restrained luxury, not neon clutter."},
+        {"path_line": "DESIGN.md:5", "snippet": "Tagline: \"Every agent. Every move. Live.\""}
+      ]
+    },
+    {
+      "id": "R7",
+      "target": "CC48: 'mechanical endpoint × token matrix' (enforceability on a single-user box)",
+      "text": "A row-per-principal matrix is not enforceable here, so it is intent, not a boundary. With no accounts and no cloud (DESIGN.md:21, 269) the token is a single shared secret, not an identity. The six principals the question names — human, local agents, UI, API clients, hooks, PI extension — all collapse, from the server's point of view, into 'a loopback client that either presents the shared token or not.' Lacking per-principal identity, the server cannot place a caller in a matrix row; it can only check one global bit (DESIGN.md:213). CC48's 'mechanical endpoint × token matrix' is mechanical only on that single axis (gated / not), and that axis is one shared bit for everyone — there is no principal axis to mechanize. An authority matrix that the system cannot enforce per-actor is documentation of hope, i.e., theater, on this box.",
+      "citations": [
+        {"path_line": "DESIGN.md:21", "snippet": "NOT multi-machine: single host. NOT a SaaS: no accounts, no cloud."},
+        {"path_line": "DESIGN.md:269", "snippet": "no account system; optional shared token (§8)."},
+        {"path_line": "DESIGN.md:213", "snippet": "if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`"},
+        {"path_line": "DESIGN.md:47", "snippet": "published as `127.0.0.1:27487:27487` (loopback only). Server binds `0.0.0.0` inside the container"}
+      ]
+    },
+    {
+      "id": "R8",
+      "target": "CC48's matrix — installer and PI-extension authority (the two named principals it ignores)",
+      "text": "The two highest-consequence authorities are bounded by description, not enforcement, and the question explicitly lists both ('hooks' and 'PI extension code'). (a) Installer: install.mjs writes entries into ~/.claude/settings.json (DESIGN.md:58) — ARGUS code altering the OBSERVED agent's behavior — and the 'USER actions / confirm' framing (DESIGN.md:259) is bypassable: the installer 'writes only on `--yes` or interactive Y confirm' (DESIGN.md:61), and nothing restricts WHO runs the .bat, so any shell-capable principal (including an agent) can drive the mutation non-interactively. (b) PI extension: argus-pi.ts runs in-process, globally across every project (DESIGN.md:63, 64), and can already touch PI's UI (`ctx.ui.setStatus`, DESIGN.md:68); its 'emit-only' boundary is a property of the shipped file, not a sandbox on what extension code CAN do in-process. The matrix names neither principal's CONFINEMENT — only what they currently do.",
+      "citations": [
+        {"path_line": "DESIGN.md:58", "snippet": "Mechanism: per event, an entry in `~\\.claude\\settings.json` `hooks` arrays"},
+        {"path_line": "DESIGN.md:61", "snippet": "prints a unified diff and writes only on `--yes` or interactive Y confirm"},
+        {"path_line": "DESIGN.md:63", "snippet": "### 3.2 PI extension (push, in-process, richest)"},
+        {"path_line": "DESIGN.md:64", "snippet": "copying to `~\\.pi\\agent\\extensions\\argus-pi.ts` (global → covers every project)"},
+        {"path_line": "DESIGN.md:68", "snippet": "`ctx.ui.setStatus(\"argus\", \"◉ argus\")` when connected; cleared when unreachable."}
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "O1",
+      "status": "UNRESOLVED",
+      "text": "When ARGUS_TOKEN is set, how do the CC shim and PI extension authenticate their POSTs? The shim 'never reads anything but stdin' and the extension delivery attaches no header, so by the document auth-on rejects all push ingest. Either the installer must inject the token into the shim/extension (unstated, and it would put the token in another file an agent can read), or the ingest endpoints are intended to stay unauthenticated (in which case DESIGN.md:213's 'ALL non-healthz endpoints' is wrong and any local process can forge events). The document resolves neither.",
+      "citations": [
+        {"path_line": "DESIGN.md:213", "snippet": "ALL non-healthz endpoints require header `X-Argus-Token`"},
+        {"path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin."}
+      ]
+    },
+    {
+      "id": "O2",
+      "status": "UNRESOLVED",
+      "text": "Given 'no account system,' how does the browser obtain the token for mutating calls, and is ?token= in the URL the only channel even for SSE? Define the acquisition path and address the history/log/screenshot leak surface of a screenshot-centric deck. Until then 'UI = bearer privileges' rests on a bearer the UI has no stated way to hold or protect.",
+      "citations": [
+        {"path_line": "DESIGN.md:269", "snippet": "no account system; optional shared token (§8)."},
+        {"path_line": "DESIGN.md:213", "snippet": "SSE accepts `?token=` because EventSource cannot set headers; documented as the one query-param exception"}
+      ]
+    },
+    {
+      "id": "O3",
+      "status": "UNRESOLVED",
+      "text": "Is POST /api/admin/prune gated when ARGUS_TOKEN is off? The endpoint's '(auth-gated)' label (no qualifier) conflicts with the token-off default and the 'if ARGUS_TOKEN env set' rule. Deleting events — 'history is the product' — must have a definite owner and a definite gate in the shipped default, not a label that the default config silently disables.",
+      "citations": [
+        {"path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)"},
+        {"path_line": "DESIGN.md:153", "snippet": "Retention: none by default (history is the product)"}
+      ]
+    },
+    {
+      "id": "O4",
+      "status": "UNRESOLVED",
+      "text": "What confines an agent — running in the user's context, able to read .env and `docker inspect` the container — from recovering the token and performing mutations? Is there ANY principal identity beyond the single shared bearer, or is the honest position that the token is a perimeter secret and any local read-capable process has full authority? The document must state which, because 'agents = GET only' depends entirely on the answer.",
+      "citations": [
+        {"path_line": "DESIGN.md:247", "snippet": "`.env` ships with this machine's values (`C:/Users/Tony Baloney/.claude`, `C:/Users/Tony Baloney/.pi/agent`)"},
+        {"path_line": "DESIGN.md:213", "snippet": "ALL non-healthz endpoints require header `X-Argus-Token`"}
+      ]
+    },
+    {
+      "id": "O5",
+      "status": "UNRESOLVED",
+      "text": "Is there any CSRF/Origin defense for state-changing PUT/POST beyond the same-origin CORS default, given that the user's own browser is a listed 'API client' that visits other sites and ARGUS_CORS_ORIGIN can widen the policy? With the token off by default, a malicious page (or a DNS-rebind) could drive POST /api/admin/prune / PUT /api/pricing against 127.0.0.1:27487. The authority model has no CSRF dimension stated.",
+      "citations": [
+        {"path_line": "DESIGN.md:214", "snippet": "- CORS: same-origin only by default (UI is served by the same process); `ARGUS_CORS_ORIGIN` env to widen deliberately."},
+        {"path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)"}
+      ]
+    },
+    {
+      "id": "O6",
+      "status": "UNRESOLVED",
+      "text": "What authority are a hook and the PI extension CONFINED to (versus what the shipped argus-cc-shim.mjs / argus-pi.ts happen to do), and who is authorized to run the installers non-interactively (`--yes`) that mutate ~/.claude/settings.json? Both are arbitrary code running in/as the agent; the document specifies their current behavior but never their authorization envelope, which is exactly what the question asks for these two principals.",
+      "citations": [
+        {"path_line": "DESIGN.md:61", "snippet": "writes only on `--yes` or interactive Y confirm"},
+        {"path_line": "DESIGN.md:64", "snippet": "copying to `~\\.pi\\agent\\extensions\\argus-pi.ts` (global → covers every project)"}
+      ]
+    }
+  ],
+  "minimum_adequate_fix_sketch": "Not blessed; listed to bound the gap. (1) Add a real §8.x principal/authority table that enumerates the actual principals (human-via-UI, local agent/script, emitter, installer, PI-extension/hook) and, per endpoint, states the required authority AND the enforcing mechanism — explicitly acknowledging that on a single-user loopback box with no accounts the only mechanisms are the shared token + loopback perimeter + Origin/CSRF check + OS filesystem permissions, NOT per-actor identity. (2) Reconcile auth-on with capture: either the installer injects the token into the shim/extension (and the doc owns the resulting key-on-disk exposure) or the ingest endpoints are unauthenticated by design and DESIGN.md:213 is corrected from 'ALL non-healthz' to name the exceptions; make the 208/211 annotations agree with the 213 rule. (3) State the boundary honestly: 'ARGUS cannot distinguish principals; the token is a deployment-perimeter secret; any local process that can read .env has full authority; mutations are protected by loopback + token + Origin + confirm, not by per-actor authorization.' (4) Define browser token delivery (e.g., server-set same-origin cookie + CSRF pair at first load; never ?token= for mutations) and address SSE-URL leakage. (5) Make the installer's authorization explicit: --yes is the documented non-interactive escape; say who is authorized to use it and that any shell-capable principal can. Until these enter the document, B13 stays open.",
+  "confidence": {
+    "question_premise_confirmed": 0.95,
+    "recommended_answer_insufficient_as_stated": 0.9,
+    "notes": "The premise verifies cleanly: there is no §8.1, no principal taxonomy, no owner field, and a single optional global token off by default — decision ownership is genuinely unstated. The token-as-perimeter (not identity) posture is arguably FINE for a single-user loopback box; the refutation is NOT that ARGUS must add accounts. It is that CC48's answer (a) cites a nonexistent section, (b) overclaims an ENFORCED human/agent/UI/emitter matrix the box cannot deliver (one shared bit, no per-principal identity, token readable by any user-context agent), and (c) is internally broken because enabling the gate kills the very emitter ingest it claims to bless. An honest 'perimeter, not per-actor authorization' restatement plus a reconciled auth rule would largely resolve it; the 'authority matrix' framing as written is theater. R3/R4 assume the standard threat model that agents run with the user's filesystem rights and that 'ALL non-healthz endpoints' includes /api/ingest/* — both follow directly from the cited lines."
+  }
+}

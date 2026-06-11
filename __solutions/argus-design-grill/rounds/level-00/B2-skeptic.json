@@ -1,0 +1,150 @@
+{
+  "persona": "skeptic",
+  "question_id": "B2",
+  "answer": "I cannot refute the branch's core finding: §5.3 is not buildable as written and the money guarantee has no enforcement carrier — the 'side index table' the enrichment UPSERT depends on appears in no DDL, no events column or declared query distinguishes 'enrichment-deduped rows', and no declared test exercises push+tail overlap. But CC48's recommended fix does NOT close the branch; it fails its own guarantee in reachable cases. Four load-bearing holes: (1) NO DEMOTION ON LATE PUSH — election in fix (c) is evaluated once, at tail-insert time, while the design makes tail-before-push a normal ordering (tailer polls at 400ms; the PI extension retries failed batches 'next tick' from a ring buffer; backpressure makes emitters drop while the tailer catches up later). A tail row elected at T followed by its push copy at T+2s leaves BOTH elected → double count, the exact violation the fix exists to prevent. (2) SILENT UNDERCOUNT — under K5 key drift (the very scenario motivating the fallback), every overlapped message misses the nat_key and hits the ±120s (session_id, model) probe; any nearby push usage row then suppresses the tail row, including tail rows whose push copies were dropped by design (drop-oldest ring, drop-and-continue on 503). 'Never double-count' is achieved by sometimes not counting real spend, surfaced only as a counter — contradicting G4's per-dollar provenance promise. (3) OFFSET-ID INVALIDATION IS UNIMPLEMENTABLE against the declared schema: events rows store ingest_path but no source file path, and uuid-less offset rows by construction have no nat_key so they never enter msg_index — there is no index by which 'rows re-elected on whole-file reread' can find its targets. (4) NO AGGREGATION/ROLLUP CARRIER — 'aggregate ONLY over elected=1' names no column or join contract for /api/usage, /api/blocks, or sessions totals, and session totals are recomputed incrementally inside the insert transaction, so any post-insert election flip leaves stored totals stale with no reconciliation rule. Additional defects: the ±120s constant is unprincipled (actual race window ≲1s; 120s over-suppresses ~100×, yet container pause/sleep exceeds it), the (session_id, model) probe has no model-id normalization across PI's multi-provider namespace and no supporting index, the fix's CC nat_key rationale '(= push payload id)' references a push field no documented CC hook carries (CC push has no usage at all, making the fallback vacuous for CC), and fixture fix (d) lacks arrival-order/drift permutations as acceptance criteria, so it can pass while the race bug lives. Verdict: original finding CONFIRMED, proposed fix UNSOUND as specified — branch UNRESOLVED until the fix specifies a two-sided election state machine (demotion + re-election on either path's late arrival, transactional with the writer queue), a file-keyed row registry for invalidation, an explicit elected-aggregation query contract with rollup reconciliation, and an overlap fixture that permutes ordering, drops, drift, and rereads.",
+  "claims": [
+    {
+      "claim": "The §5.1 DDL defines exactly seven tables (events, sessions, agents, tasks, model_pricing, tail_state, meta); the 'side index table' that §5.3's enrichment UPSERT depends on is absent, so the dedup mechanism has no declared home — the branch's core finding stands.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "via UPSERT on those keys held in a side index table" },
+        { "path_line": "DESIGN.md:148", "snippet": "tail_state(path TEXT PRIMARY KEY, byte_offset INT, size INT, mtime INT, head_sha TEXT);" },
+        { "path_line": "DESIGN.md:149", "snippet": "meta(key TEXT PRIMARY KEY, value TEXT);" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The money guarantee has no schema carrier: every events row hoists cost/usage columns and carries only ingest_path; there is no elected/enriched flag or marker, and §12.5 repeats the same promise without a mechanism — 'computed ONLY from enrichment-deduped rows' is not representable in the declared schema.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "tokens/cost are computed ONLY from enrichment-deduped rows, so money/usage figures never double-count" },
+        { "path_line": "DESIGN.md:129", "snippet": "cost_usd REAL, cost_source TEXT, ingest_path TEXT," },
+        { "path_line": "DESIGN.md:283", "snippet": "money figures computed only from deduped/enriched rows" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "§5.3's justification for keeping both rows when no key matches — 'kinds differ' — is false in the highest-risk overlap: PI tail maps message{assistant}→assistant_message while the PI push usage carrier message_end maps '1:1 by name', which either also yields assistant_message (kinds identical) or yields a kind not in the enum; either way the design's own rationale collapses and the fix never repairs the mapping it builds on.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "both rows stay (kinds differ; UI groups by call_id/turn anyway)" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI extension: 1:1 by name (§3.2 list)" },
+        { "path_line": "DESIGN.md:65", "snippet": "Per-turn metrics from `message_end.usage`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "For CC, no push event carries usage or an assistant message id: the 14 wired hook events include no assistant-message event, the §4.3 CC mapping produces no assistant_message kind, the shim hoists only source_app and ts, and usage enters only via the tail path. The fix's CC nat_key rationale 'message.id from transcripts (= push payload id)' equates the transcript id with a push field that does not exist anywhere in the design, and the ±120s fallback ('no push row with usage') is vacuously satisfied for every CC tail row.",
+      "evidence": [
+        { "path_line": "DESIGN.md:57", "snippet": "the 14 verified present in the installed binary v2.1.170" },
+        { "path_line": "DESIGN.md:112", "snippet": "CC hooks: SessionStart→session_start · SessionEnd→session_end" },
+        { "path_line": "DESIGN.md:60", "snippet": "hoists only `source_app` (= leaf dir name of `cwd`) and `ts`" },
+        { "path_line": "DESIGN.md:113", "snippet": "assistant lines→assistant_message (usage attached" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tail-before-push is a design-reachable ordering, not an exotic crash path: the tailer polls at 400ms while PI delivery retries failed batches 'next tick' from a ring buffer, and under backpressure emitters drop while the tailer catches up later. Fix (c) elects at tail-insert time only and defines no demotion when the push row with usage lands afterward — both copies end up counted, breaking the guarantee the fix claims to enforce.",
+      "evidence": [
+        { "path_line": "DESIGN.md:72", "snippet": "usePolling: true, interval: 400" },
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick" },
+        { "path_line": "DESIGN.md:156", "snippet": "emitters drop-and-continue by design; tailer pauses and resumes" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Under K5 drift — the scenario the fallback exists for — every overlapped PI message misses the nat_key and enters the ±120s (session_id, model) probe, where ANY nearby push usage row suppresses the tail row, including tail rows whose push copies were dropped by design (ring drop-oldest). Real spend becomes permanently uncounted, visible only as a counter — a silent undercount that contradicts G4's per-dollar provenance framing.",
+      "evidence": [
+        { "path_line": "DESIGN.md:315", "snippet": "PI push+tail enrichment matching uses responseId/message-id which PI could change across versions" },
+        { "path_line": "DESIGN.md:15", "snippet": "provenance label (reported/computed) on every dollar figure" },
+        { "path_line": "DESIGN.md:66", "snippet": "ring-buffer (drop-oldest)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Fix (b)'s 'offset-ids are invalidated (rows re-elected) on whole-file reread' cannot be implemented against the declared schema: rereads are triggered per file path, but events rows record only ingest_path (hook|ext|tail), not the source file, and uuid-less offset rows have no nat_key so they are outside msg_index — there is no way to find the rows to invalidate.",
+      "evidence": [
+        { "path_line": "DESIGN.md:73", "snippet": "on identity mismatch (rotation/rewrite — CC rewrites `sessions/<pid>.json` wholesale; PI rewrites tasks), reread whole file" },
+        { "path_line": "DESIGN.md:129", "snippet": "cost_usd REAL, cost_source TEXT, ingest_path TEXT," },
+        { "path_line": "DESIGN.md:160", "snippet": "event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Election flips are unreconciled with rollups: session totals are recomputed incrementally on event insert inside the same transaction, so any post-insert election change (reread invalidation, late-push demotion) leaves sessions.cost_usd/tok_* and everything derived from them stale; neither the design nor the fix defines a recomputation contract.",
+      "evidence": [
+        { "path_line": "DESIGN.md:151", "snippet": "totals are recomputed incrementally on event insert inside the same transaction" },
+        { "path_line": "DESIGN.md:138", "snippet": "tok_in INT, tok_out INT, tok_cache_r INT, tok_cache_w INT, cost_usd REAL," }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "No declared test exercises push+tail overlap: verify.bat runs unit + ccusage parity + a headless smoke, and the parity fixture is a single JSONL corpus (tail-only by construction). Fix (d) adds 'a push+tail overlap fixture' with no required arrival-order, drop, drift, or reread permutations — a naive replay would pass while the late-push race still double-counts.",
+      "evidence": [
+        { "path_line": "DESIGN.md:260", "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke" },
+        { "path_line": "DESIGN.md:188", "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The fallback's (session_id, model) probe is unsupported by the declared indexes and has no model-id normalization rule: PI is multi-provider, push model strings come from the runtime envelope while tail model strings come from file lines, and the design's only model matching construct (model_pricing 'pattern') has no defined algorithm — a silent namespace mismatch defeats the probe and yields double count.",
+      "evidence": [
+        { "path_line": "DESIGN.md:131", "snippet": "indexes: (session_id, id), (kind, id), (source_app, id), (ts), UNIQUE(source, session_id, seq) WHERE seq IS NOT NULL" },
+        { "path_line": "DESIGN.md:100", "snippet": "anthropic | openai | … | null (PI multi-provider)" },
+        { "path_line": "DESIGN.md:146", "snippet": "model_pricing(pattern TEXT PRIMARY KEY" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Retention pruning deletes events rows older than N days while keeping rollups forever; under the fix, msg_index election state would dangle (elected_row pointing at deleted rows) and re-aggregation semantics after prune are undefined in both texts.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "delete events older than N days but keep session rollup rows forever" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The enrichment overwrite policy is undefined precisely where both copies carry usage (PI): push rows carry reported cost.total while 'the tail copy ENRICHES the push row (fills usage columns)' — whether tail values may overwrite reported cost or downgrade cost_source is unstated; the COALESCE never-null-over-non-null rule is scoped to the sessions table, not event enrichment.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "`cost.total` (PI computes cost itself)" },
+        { "path_line": "DESIGN.md:161", "snippet": "the tail copy ENRICHES the push row (fills usage columns)" },
+        { "path_line": "DESIGN.md:151", "snippet": "COALESCE-based — never overwrite non-null with null" },
+        { "path_line": "DESIGN.md:103", "snippet": "\"cost_usd\": null, \"cost_source\": \"reported|computed|null\"" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "CC transcripts can write one API response as multiple JSONL lines sharing message.id, each bearing the same usage object (the documented basis of ccusage's own dedup) — external to the subject text, flagged because it creates a WITHIN-tail double-count vector that neither §5.3 nor the fix addresses: distinct line uuids yield distinct event_ids, each with usage attached.",
+    "The fix's 'elected=1' would be realized either as a new events column or as a join against msg_index — both texts leave the carrier open, so I treat the aggregation contract as unspecified rather than implied.",
+    "Tail rows take ts from the source line's timestamp (emitter clock); the design never states the tail ts derivation, yet the ±120s window depends entirely on it.",
+    "The ±120s comparison is on event ts rather than received_at; if it were received_at, the 30-day initial backfill would mis-window every historical row — the fix does not say which."
+  ],
+  "refutations": [
+    "Fix (c) has no demotion rule for push-after-tail arrival: election is decided once at tail-insert time, but the design guarantees tail-first orderings exist (400ms tail poll, DESIGN.md:72; PI ring-buffer retry 'next tick', DESIGN.md:66; emitters drop under 503 backpressure, DESIGN.md:156). A late push row with usage lands beside an already-elected tail row → both counted → the guarantee the fix exists to restore is broken in normal live operation, not a crash corner.",
+    "Fix (c)'s ±120s (session_id, model) suppression converts overcount into silent undercount: when push copies are dropped by design (drop-oldest ring, drop-and-continue emitters), the tail copy of the DROPPED message is suppressed because OTHER push usage rows sit within ±120s of it — real spend is permanently uncounted, surfaced only as a counter, violating G4's 'numbers users can trust' / per-dollar provenance (DESIGN.md:15).",
+    "Fix (b)'s offset-id invalidation is unimplementable against the schema both texts declare: events rows carry ingest_path but no source-file path (DESIGN.md:129), rereads are per-path events in tail_state (DESIGN.md:73,148), and uuid-less offset rows have no nat_key so they never enter msg_index — 'rows re-elected on whole-file reread' has no index by which to find its targets, and the fix adds no file/path column.",
+    "Fix (a)'s 'crash-safe UPSERT lifecycle' is asserted, not specified: behavior when push and tail copies land in the SAME ≤200-event writer flush (DESIGN.md:156), crash between the events insert and the msg_index upsert, and replay-after-crash semantics are all undefined — 'crash-safe' is the requirement restated as a property.",
+    "Fix (b)'s CC half solves a non-problem while missing the real CC risks: no documented CC hook event carries an assistant message payload or usage (DESIGN.md:57,60,112 — usage is tail-only per 113), so '(= push payload id)' is unfounded and the election fallback is vacuous for CC; meanwhile the actual CC vectors — within-tail duplicate lines sharing message.id and offset churn on rewrites — are untouched by the fix.",
+    "Fix (c)'s 'aggregate ONLY over rows where elected=1' names no enforcement carrier: no elected column exists on events, no join contract is given for /api/usage, /api/blocks, /api/snapshot, or sessions totals, and incremental same-transaction rollups (DESIGN.md:151) will silently diverge from election state on any later flip — the guarantee remains prose, exactly the defect the branch identified in the original.",
+    "The ±120s constant has no principled basis: the actual race window is sub-second (batch ≤50/500ms, DESIGN.md:66; 400ms poll, DESIGN.md:72), so 120s over-suppresses by ~two orders of magnitude, yet laptop sleep or Docker pause produces gaps that exceed it — the window is simultaneously too wide for correctness and too narrow for the failure modes it must straddle, and no clock-skew analysis or tail-ts derivation is given to support any value.",
+    "The (session_id, model) fallback probe can silently fail on model-id namespace mismatch (PI multi-provider envelope strings vs file-line strings, DESIGN.md:100) — no normalization rule exists anywhere in the design (model_pricing matching is itself undefined, DESIGN.md:146) — and a missed probe means both copies are elected: double count.",
+    "Fix (d)'s 'add a push+tail overlap fixture' is acceptance theater without REQUIRED permutations: it must sequence push-first, tail-first, dropped-push, key-drift, and whole-file-reread orderings and assert dollar totals; a static corpus replayed in one order passes while the late-push race and the suppression undercount both survive.",
+    "Neither text reconciles election with retention: pruning deletes events older than N days but keeps rollups (DESIGN.md:153); msg_index rows would dangle (elected_row → deleted rowid) and post-prune re-aggregation is undefined — the 'uncounted duplicate usage' counter cannot even be recomputed once its referents are gone.",
+    "The original §5.3 parenthetical 'kinds differ' is factually wrong for the case that matters most — PI assistant messages map to assistant_message from BOTH paths (DESIGN.md:114, 65), or to a non-enum kind if '1:1 by name' is read literally — and the fix builds its nat_key machinery on top of this unrepaired mapping ambiguity.",
+    "The Status-page 'uncounted duplicate usage' counter has no defined unit or provenance semantics: for CC, cost is computed (DESIGN.md:314), so at suppression time the dollar value of an unelected row may not even be known under current pricing — users cannot reconcile displayed totals against the counter, so the escape hatch does not restore trust, it just labels the hole."
+  ],
+  "follow_up_questions": [
+    "Specify the election state machine: states and transitions for push-first, tail-first, both-in-same-flush-batch, push-retry-after-tail-elected, and whole-file-reread — and which transitions update sessions totals, in which transaction.",
+    "Where does the elected marker live (events column vs msg_index join), and what is the exact query contract for /api/usage, /api/blocks, /api/snapshot, and incremental session totals?",
+    "What is the tail row's ts derivation per parser, and what measured delivery/clock distribution justifies 120s over, say, 5s — or over matching at arrival time?",
+    "Do PI v3 session JSONL lines carry stable per-line ids? Provide a vendored sample; if they do not, what replaces offset ids for PI tail rows and what happens to K5's 'rely on event_id determinism'?",
+    "How are events rows belonging to a specific source file located for invalidation — will events gain a file_path/file_id column, and what migrates existing rows?",
+    "When both copies carry usage (PI), what is the field-level overwrite matrix for tokens, cost_usd, and cost_source — can reported cost ever be replaced by computed or null?",
+    "What are the overlap fixture's REQUIRED permutations and assertions (per-path dollar totals under push-first, tail-first, dropped-push, key-drift, reread), and does verify.bat fail on any single-permutation miss?"
+  ],
+  "open_unknowns": [
+    "Whether CC writes multi-line assistant messages sharing one message.id, each line bearing usage — if so (ccusage precedent), the tail path double-counts WITHIN itself under uuid-keyed event_ids, and neither §5.3 nor the fix addresses which line is elected or whether interim usage objects are cumulative.",
+    "Whether PI v3 JSONL lines carry per-line uuids at all — fix (b)'s uuid-vs-offset rule depends on a file-format fact the design never establishes.",
+    "Whether PI tail lines carry cost (or only tokens) — determines if enrichment can downgrade reported cost and whether suppression loses reported or computed dollars.",
+    "How often CC transcript files are wholly rewritten in practice (e.g., branch navigation) — determines whether the offset-invalidation path is rare armor or a hot path.",
+    "Whether the ±120s window is evaluated on emitter ts or server received_at — the fix does not say, and each choice fails differently (clock skew vs 30-day backfill mis-windowing)."
+  ]
+}

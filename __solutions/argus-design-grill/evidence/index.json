@@ -1,0 +1,56 @@
+{
+  "files": [
+    {
+      "sha256": "F71D9EBBC9A810B934CF0BCC381B066DD58C8BE1CF0CE94FF436518370D21215",
+      "path": "DESIGN.md",
+      "lines": 317
+    }
+  ],
+  "sections": [
+    "1: # ARGUS — Design v1",
+    "2: ## A web-based, Docker-hosted observability deck for local Claude Code + PI agents",
+    "9: ## 1. Goals and non-goals",
+    "11: ### 1.1 Goals",
+    "19: ### 1.2 Non-goals (v1)",
+    "27: ## 2. System overview",
+    "52: ## 3. Capture plane",
+    "56: ### 3.1 CC hooks (push, real-time)",
+    "63: ### 3.2 PI extension (push, in-process, richest)",
+    "70: ### 3.3 Tailer (pull, zero-config, backfill + depth)",
+    "77: ### 3.4 Liveness",
+    "82: ## 4. Canonical event envelope",
+    "84: ### 4.1 Envelope (wire + storage, schema_version 1)",
+    "108: ### 4.2 Kind enum (24)",
+    "111: ### 4.3 Source mappings (normative)",
+    "119: ## 5. Storage (SQLite, WAL, synchronous=NORMAL)",
+    "121: ### 5.1 Tables (DDL sketch; raw JSON + hoisted columns; `json_extract` for everything else)",
+    "155: ### 5.2 Write path",
+    "158: ### 5.3 Idempotency & dedup identity",
+    "165: ## 6. Derived state",
+    "167: ### 6.1 Session status machine (exact)",
+    "176: ### 6.2 Context gauge",
+    "179: ### 6.3 Rollups",
+    "184: ## 7. Cost engine",
+    "193: ## 8. API surface (all JSON; all GET endpoints are the in-harness agent API too)",
+    "218: ## 9. UI",
+    "220: ### 9.1 Information architecture",
+    "223: ### 9.2 Views",
+    "234: ### 9.3 Design language (tokens)",
+    "244: ## 10. Docker & ops",
+    "246: ### 10.1 Compose topology (`docker-compose.yml`)",
+    "250: ### 10.2 Batch files (house convention: @echo off, setlocal, pushd \"%~dp0\", numbered steps, errorlevel gates, escaped parens, choice for destructive)",
+    "262: ### 10.3 Runtime config (env)",
+    "267: ## 11. Security & privacy",
+    "277: ## 12. Failure modes & recovery (each with mechanism, not hope)",
+    "292: ## 13. Performance budgets (local scale, enforced by tests where marked)",
+    "304: ## 14. Phasing",
+    "309: ## 15. Known gaps & accepted risks (grill seeds; honest list)"
+  ],
+  "scout_verified": {
+    "gaps": 18,
+    "docs": 20,
+    "impl": 20
+  },
+  "subject": "ARGUS dashboard design",
+  "dropped_total": 1
+}

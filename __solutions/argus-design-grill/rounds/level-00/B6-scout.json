@@ -1,0 +1,219 @@
+{
+  "persona": "scout",
+  "question_id": "B6",
+  "answer": "The text supports the 'partially overstated' verdict. §12.1's sentence is an unqualified recovery claim ('PUSH gap is closed later by the TAILER ... gap-fill is automatic, not manual', DESIGN.md:279), but the tailer's normative output (§4.3) is a closed set of exactly seven tail-producible kinds: assistant_message (CC+PI), tool_start (CC only), tool_end (CC+PI), user_prompt (CC only), custom (CC mode/queue lines), model_change (PI only), compaction (PI only). Everything else is push-only. Hook-only (CC): permission_request, notification (incl. teammate_idle subtype), stop, session_start/session_end, subagent_start/subagent_stop, task_update, and CC-side compaction (PreCompact). Extension-only (PI): agent_start/agent_end (incl. boot digest), turn_start/turn_end, heartbeat, and PI session lifecycle (the PI tail mapping omits the parser's own 'session' and 'message{user}' line types). The CC shim has zero buffering (swallow ALL errors, exit 0), so CC hook kinds emitted during a collector-down window are permanently lost — exactly the two kinds the question names; the PI extension's ≤500-event drop-oldest ring buffer bridges only short windows. K2 concedes the flagship consequence (permission-wait invisible to tail). The same loss also occurs during backpressure shedding (§5.2 'emitters drop-and-continue by design'), not just collector-down. CC48's amendment is textually grounded: the inferred-needs_you degradation already exists (§6.1 tail-only fallback) and the per-path last-ingest surface already exists (Status view + /healthz lastCcAt/lastPiAt) — the fix is wording scope on §12.1 (and §3's 'mutually gap-filling'), not new machinery. One caveat the amendment should not paper over: the Timeline's permission-wait lane has no fallback at all, and permission_decision has no producer in any path, so the request→decision delta is unrecoverable even with push up.",
+  "claims": [
+    {
+      "claim": "§12.1 makes an unqualified recovery claim: the push gap is closed by the tailer with files as the durable log, with no scope qualifier limiting it to file-resident kinds.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:279",
+          "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The tailer's normative output (§4.3) is a closed enumeration of exactly seven file-resident kinds: assistant_message (CC+PI), tool_start (CC only, from tool_use blocks), tool_end (CC enrichment + PI toolResult), user_prompt (CC only), custom (CC queue-operation/mode/permission-mode lines), model_change (PI only), compaction (PI compactionSummary only) — so automatic gap-fill can restore only these.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "CC transcripts (tail): assistant lines→assistant_message (usage attached; tool_use blocks additionally emit tool_start identities for pairing) · user lines with tool_result→tool_end enrichment · user prompts→user_prompt · queue-operation/mode/permission-mode→custom"
+        },
+        {
+          "path_line": "DESIGN.md:114",
+          "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "permission_request and notification — the two kinds the question names — are produced solely by CC hooks in the normative mapping; no tail mapping produces either, and K2 expressly concedes the tail blindness for permission-wait.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PermissionRequest→permission_request · Notification→notification · Stop→stop"
+        },
+        {
+          "path_line": "DESIGN.md:312",
+          "snippet": "Tail-only deployments cannot see permission-wait directly"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The CC shim has zero client-side buffering or retry — errors are swallowed and the process exits 0 unconditionally — so any CC hook event emitted while the collector is down is unrecoverable at the source; combined with the closed tail enumeration, hook-only kinds in the down window are permanently lost, confirming the question's premise for CC.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:59",
+          "snippet": "swallow ALL errors → `process.exit(0)` unconditionally"
+        },
+        {
+          "path_line": "DESIGN.md:279",
+          "snippet": "CC shim/extension swallow errors instantly (≤2s aborts), agents unaffected"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The PI extension partially mitigates with a bounded drop-oldest ring buffer retried next tick, so short collector-down windows can be bridged for extension events; beyond 500 events (or once oldest entries are dropped) extension-only kinds are lost too — 'permanently lost' is exact for CC hook kinds, bounded-conditional for PI.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:66",
+          "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hook-only (CC) kinds beyond the question's two, per the §4.3 hook mapping with no corresponding tail mapping: stop, session_start, session_end, subagent_start, subagent_stop, task_update, and CC-side compaction (PreCompact) — none appear in the CC transcripts (tail) mapping.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "SessionStart→session_start · SessionEnd→session_end"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "SubagentStart/Stop→subagent_start/stop · PreCompact→compaction(phase=pre) · TaskCompleted→task_update"
+        },
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "sidechain/subagent files→same kinds with agent_id from meta.json"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Three of those hook-only kinds have file-resident DATA that §4.3 never maps to events, so their gap-fill is possible-in-principle but unspecified: todo files exist for tasks (no tail→task_update mapping), the session registry is liveness-only (pid/status/updatedAt, not session_start/end events; the done state has a separate liveness-loss fallback), and subagent files yield content kinds with agent_id rather than subagent_start/stop.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:71",
+          "snippet": "`/host/claude/tasks/<sessionId>/*.json` (todos)"
+        },
+        {
+          "path_line": "DESIGN.md:71",
+          "snippet": "`/host/claude/sessions/*.json` (live registry: pid, status, updatedAt)"
+        },
+        {
+          "path_line": "DESIGN.md:172",
+          "snippet": "done: session_end/agent_end seen; OR liveness source gone AND silence >5min"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Extension-only (PI) kinds with no tail producer: agent_start/agent_end (including the before_agent_start boot digest), turn_start/turn_end, heartbeat, and PI session lifecycle — the PI tail mapping covers only four line types even though the parser union includes 'session' and 'message{user}'.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "`agent_start`, `agent_end`, `turn_start`, `turn_end`"
+        },
+        {
+          "path_line": "DESIGN.md:78",
+          "snippet": "argus-pi heartbeat event every 30s while a session is open"
+        },
+        {
+          "path_line": "DESIGN.md:74",
+          "snippet": "(v3 session format: session/model_change/thinking_level_change/message{user|assistant|toolResult|bashExecution|custom|branchSummary|compactionSummary})"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The loss window is wider than 'collector down': under backpressure the design has emitters drop events by design while relying on the same tailer catch-up, so hook-only kinds are also shed (unrecoverably) whenever ingest returns 503 — §12.1's framing omits this second blind window.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "emitters drop-and-continue by design; tailer pauses and resumes — it can always catch up later from files"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC48's 'attention degrades to inferred heuristic' amendment is textually grounded: §6.1 already defines a tail-only inferred needs_you fallback and K2 names its false positives — so during a push blind window the feature degrades rather than disappears.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "(tail-only fallback) last entry is an assistant tool_use with no tool_result for ≥5s → needs_you (inferred=true"
+        },
+        {
+          "path_line": "DESIGN.md:312",
+          "snippet": "the 5s-inferred needs_you heuristic has false positives (long-running tools)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The Timeline's permission-wait lane has NO fallback: it renders request→decision deltas, both endpoints of which are push-only (and permission_decision has no producer in any mapping at all), so that visualization is wholly blind for any lost window — and the decision endpoint is unrecordable even with push healthy (cross-ref B1).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:228",
+          "snippet": "permission-wait segments rendered as their own amber lane (request→decision delta)"
+        },
+        {
+          "path_line": "DESIGN.md:109",
+          "snippet": "permission_request permission_decision notification stop"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PermissionRequest→permission_request · Notification→notification"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The Status-page mechanism in CC48's amendment already exists in the design: the STATUS view shows per-path last-ingest times and /healthz exposes lastCcAt/lastPiAt — so 'show the blind window' is a wording/linkage fix to §12.1, not new machinery.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:232",
+          "snippet": "ingest health per path (last CC hook, last PI batch, tailer lag, watched-file count)"
+        },
+        {
+          "path_line": "DESIGN.md:210",
+          "snippet": "ingest: {lastCcAt, lastPiAt}"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "On 'honest': the overclaim is localized wording, not concealment — the doc's own §15 is framed as an honest list and K2 carries the concession; the unqualified statements are §12.1's sentence and §3's 'mutually gap-filling', which contradict K2's scope. 'Partially overstated' is the supported verdict.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:309",
+          "snippet": "## 15. Known gaps & accepted risks (grill seeds; honest list)"
+        },
+        {
+          "path_line": "DESIGN.md:54",
+          "snippet": "together they are mutually gap-filling (§12.1)"
+        },
+        {
+          "path_line": "DESIGN.md:279",
+          "snippet": "gap-fill is automatic, not manual"
+        }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "Hook-only/extension-only vs file-resident is judged strictly from the normative §4.3 mappings plus the §3.2 subscription list and §3.3 watch roots; the CC transcript line union ends in an ellipsis (DESIGN.md:74), so unlisted line types are treated as evidence-silent, not as absent from real transcripts.",
+    "The PI ring buffer is treated as in-memory (the delivery section opens 'in-memory queue'), so buffered events are assumed lost on PI process exit; the text never states persistence either way.",
+    "'Collector down' is read to include container restarts and any window where POSTs fail; the 503 backpressure case is treated as an additional loss window because §5.2 says emitters drop-and-continue."
+  ],
+  "refutations": [
+    "Against the question's strongest form: 'permanently lost' is not unconditional for PI — the extension retries from a ≤500-event ring buffer next tick (DESIGN.md:66), so short collector-down windows lose nothing from a live PI session; the unconditional loss applies to CC hook kinds (no buffering, DESIGN.md:59), which happen to be exactly the two kinds the question names.",
+    "Against reading §12.1 as a false mechanism: the sentence is literally true for everything the tailer can see — transcripts genuinely are a durable log for the seven file-resident kinds — so the defect is scope omission in one sentence (and §3:54), not a fabricated recovery story.",
+    "Against 'the attention feature is lost during the window': the derived needs_you signal does not go dark — the §6.1 tail-only inferred fallback (DESIGN.md:169) keeps operating, with disclosed false positives; what is irrecoverably lost is the event record (and the Timeline's request→decision lane), not the live grouping."
+  ],
+  "follow_up_questions": [
+    "Should §3's 'mutually gap-filling' (DESIGN.md:54) be amended in the same pass as §12.1, since it makes the identical unqualified claim?",
+    "Should §12.1 name the backpressure-shed window (DESIGN.md:156, 'emitters drop-and-continue by design') as a second push-loss window alongside collector-down?",
+    "Does G3's fire-and-forget constraint intentionally preclude any durable client-side spool for hook events, making the loss an accepted design consequence to document rather than a fixable gap?",
+    "Should the tail mappings be extended where file data already exists — tasks todos→task_update, CC session registry transitions→session_start/session_end, PI 'session' lines→session lifecycle — to shrink the hook-only set before amending the §12.1 wording?"
+  ],
+  "open_unknowns": [
+    "Whether newer CC binaries write any permission-related line types into transcripts (the parser union's trailing ellipsis at DESIGN.md:74 leaves this open); if they do, permission gap-fill could become file-resident with a parser rev.",
+    "The contents of agent-*.meta.json (DESIGN.md:71) — whether subagent start/end timestamps could be reconstructed from files is never stated.",
+    "Whether the PI tail 'session' line type omission from the §4.3 mapping (DESIGN.md:74 vs 114) is intentional or an oversight — i.e., whether PI session lifecycle is genuinely unrecoverable from files or merely unmapped.",
+    "Whether the ring buffer's contents survive PI session shutdown long enough to flush (text is silent on flush-on-shutdown behavior)."
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "persona": "architect",
+  "question_id": "B9",
+  "answer": "Yes — on all four counts the wording overclaims relative to qualifiers this same document states, and I concede that cleanly before defending what the absolutes were doing. Note what the branch's own evidence proves: every qualifier cited against the guarantees is ours — three of four live in §15, a section the doc titles 'grill seeds; honest list' on a draft stamped 'DRAFT for grill' (4, 309). That makes this a locality defect — promise at line 13/14, boundary at line 312/317, three hundred lines apart — not concealment, and the repair is cross-referencing, not weaker guarantees. The doc even contains its own house pattern for doing this right: §5.3 states an absolute ('money/usage figures never double-count') in the same sentence as its declared boundary ('counts may double-list some moments') and mirrors it in the ledger as K3 (161, 313). The four cited guarantees are defects precisely because they broke that pattern. Count by count. (1) G2/K2 — the branch misattributes slightly: G2's letter promises 'history + liveness' and never claims Needs-You at zero config (13); the flagship attention promise is G1's (12), so the overclaim is a composition effect of headline plus baseline. Zero-config actually ships MORE than G2 states — the tail-only inferred needs_you with the hollow-dot 'inferred' marking (169, 224) — so CC48's rewrite raises the stated promise while bounding it: adopted. Two extensions: even 'liveness' is tiered — CC's is registry-backed through the mount, PI's exists only IF pi-telemetry files are present, else event-recency heuristics (71, 78) — and the precise/inferred tier must also be visible from G1's 'attention-first', or the headline keeps overclaiming after G2 is fixed. (2) G3 — I defend this absolute hardest, because it demonstrably did design work: §3.2 derives the try/catch-every-handler requirement FROM G3 ('which violates G3', 66) — that is what stating an invariant buys; violations become bugs, not tradeoffs. Most of its surface is mechanism-cited in-doc already: swallow-ALL/exit-0 shim, drop-and-continue under 503 backpressure, :ro mounts, the observe-don't-wrap non-goal, and a zero-egress sub-claim with a named smoke test (59, 156, 247, 20, 270) — so CC48's 'cite its mechanisms' is mostly transcription. Except two points where I correct the accounting: 'emitters are byte-capped' is a misattribution — the shim contract reads stdin fully with no truncation step and the caps are specified at storage/ingest (59, 271) — and the try/catch mechanism appears in no named test (verify.bat's inventory is unit + parity + smoke, 260), so CC48's characterization test is NEW enforcement, not rewording. Book both as small spec changes or the 'wording defects only' verdict understates the fix. (3) §11.4 — conceded, a tense defect: 'never' followed in the same line by a parenthetical revoking it for Phase 2 (272, 307). Adopt CC48's v1 scoping, with one refinement: the doc currently states this guarantee at two strengths — G3's qualified 'by default' (14) versus 11.4's flat 'never' (272) — so the fix must produce ONE canonical statement (v1: zero LLM calls, unconditional; Phase-2 D-K: opt-in, off by default, clearly costed) with the other line pointing at it, or the inconsistency the branch caught survives the edit. (4) 'Independent' — conceded as the wrong adjective, but read the whole sentence: it already names the shared sink ('feed one ingest endpoint') and already says 'mutually gap-filling' (54) — CC48's proposed replacement is half a no-op. The operative edit deletes one word while preserving the sentence's true, load-bearing claims: any subset may be active; each is sufficient for partial service. And the deeper truth: path independence was never coherent end-to-end — the third path runs inside the server process itself (71), and K7 names that shared failure domain with its watchdog mitigation (317) — while the property that actually earns the resilience story is the durable log: files outlive any Argus outage and gap-fill is automatic (279). Claim THAT in §3. Finally, applying B9's standard uniformly, the loudest overclaim is one the question did not cite: the tagline 'Every agent. Every move. Live.' (5) — 'Live' overstates the zero-config tier (tail is polling at 400/1200ms, 72) and 'Every move' overstates REDACT mode (271). Fix it to the tiers or mark taglines non-normative. Net ruling requested: wording-class on all four counts, architecture intact; CC48's four fixes adopted with three refinements (G1 tier pointer plus PI-liveness asymmetry; the two G3 items booked as spec additions; 11.4 unified with G3's clause into one canonical statement), plus the §5.3 house-pattern discipline applied doc-wide: every absolute carries its mechanism citation or its K-pointer inline.",
+  "claims": [
+    {
+      "claim": "The branch's premise is conceded at the wording level, but its own evidence shows the qualifiers are the doc's deliberate honesty machinery: three of the four cited qualifiers live in §15, which self-labels as grill seeds on a draft explicitly staged for this interrogation. Overclaim-with-coexisting-qualifier is therefore a locality/cross-reference defect, not concealment — and the fix is inline pointers, not weaker guarantees.",
+      "evidence": [
+        { "path_line": "DESIGN.md:309", "snippet": "## 15. Known gaps & accepted risks (grill seeds; honest list)" },
+        { "path_line": "DESIGN.md:4", "snippet": "Status: DRAFT for grill." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The doc already contains the correct pattern for stating an absolute — §5.3 co-locates the guarantee with its declared boundary in one sentence and mirrors it in the ledger as K3. The four B9 guarantees are defects precisely because they broke this house pattern; the remediation is applying it, which is why in-place wording fixes are the right class of change.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "This is the declared accuracy boundary for v1: counts (events) may double-list some moments across paths in edge cases, but tokens/cost are computed ONLY from enrichment-deduped rows, so money/usage figures never double-count." },
+        { "path_line": "DESIGN.md:313", "snippet": "K3: Cross-path dedup (§5.3) guarantees money-figure integrity but allows occasional double-listing of the same MOMENT as two event rows (push + tail) when no shared key exists — accepted for v1, listed in docs." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Count 1 reframed: G2's literal text claims only history + liveness at zero config and never promises the Needs-You signal; the flagship attention-first promise is G1's. The overclaim the branch detects is emergent from composing G1's headline with G2's baseline, so the fix must be visible at the G1/G2 pair, not G2 alone.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "with NO changes to any agent config, the deck shows history + liveness by reading agent data dirs through read-only mounts" },
+        { "path_line": "DESIGN.md:12", "snippet": "grouped attention-first (Needs You → Working → Idle → Done)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Zero-config in fact delivers a third capability beyond G2's letter — the tail-only inferred needs_you, rendered with an explicit honesty marker (inferred tick, hollow vs solid amber dot). CC48's rewrite ('history + liveness + inferred attention; precise attention requires the hooks installer') therefore raises the stated promise while bounding it, and K2's heuristic admission is already UI-mitigated as designed.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "(tail-only fallback) last entry is an assistant tool_use with no tool_result for ≥5s → needs_you (inferred=true, shown with an \"inferred\" tick)" },
+        { "path_line": "DESIGN.md:224", "snippet": "inferred needs_you shows a hollow (vs solid) amber dot" },
+        { "path_line": "DESIGN.md:312", "snippet": "mitigated by the \"inferred\" visual tick and by recommending the hooks installer" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC48's G2 rewrite is incomplete: 'liveness' itself is tiered and the honest sentence must say so. CC liveness is registry-file-backed through the RO mount, but PI zero-config liveness exists only IF pi-telemetry instance files are present; otherwise sessions degrade to event-recency heuristics — so the zero-config baseline's liveness claim is solid for CC and inferred for PI-without-telemetry.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "PI: argus-pi heartbeat event every 30s while a session is open; or pi-telemetry instance files if present. Sessions with no liveness source degrade to event-recency heuristics (§6)." },
+        { "path_line": "DESIGN.md:71", "snippet": "and IF present `/host/pi/telemetry/instances/*.json` (pi-telemetry heartbeats" },
+        { "path_line": "DESIGN.md:13", "snippet": "the deck shows history + liveness" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "G3's absolute phrasing is defended as a forcing constraint that demonstrably did design work: §3.2 derives the try/catch-every-handler requirement FROM the guarantee, reasoning that a thrown handler 'violates G3'. That is the purchase of stating an invariant rather than a hedge — violations are classified as bugs during design, not negotiated as tradeoffs afterward. The extension_error vector the branch cites is the doc enforcing its own guarantee, not contradicting it.",
+      "evidence": [
+        { "path_line": "DESIGN.md:66", "snippet": "Every handler body is wrapped in try/catch — a thrown handler would surface `extension_error` in the TUI, which violates G3." },
+        { "path_line": "DESIGN.md:14", "snippet": "G3: Observability can never harm the observed" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Most of G3's surface is already mechanism-cited inside the doc, so CC48's 'cite its mechanisms' fix is largely transcription: swallow-ALL-errors/exit-0 shim, emitters drop-and-continue under 503 backpressure, agent dirs mounted read-only (Argus cannot mutate observed state), the observe-don't-wrap non-goal, and the zero-egress sub-claim bound to a named egress smoke test.",
+      "evidence": [
+        { "path_line": "DESIGN.md:59", "snippet": "swallow ALL errors → `process.exit(0)` unconditionally" },
+        { "path_line": "DESIGN.md:156", "snippet": "(emitters drop-and-continue by design; tailer pauses and resumes" },
+        { "path_line": "DESIGN.md:247", "snippet": "`${ARGUS_CLAUDE_DIR}:/host/claude:ro`, `${ARGUS_PI_DIR}:/host/pi:ro`" },
+        { "path_line": "DESIGN.md:20", "snippet": "Argus never spawns, wraps, steers, or blocks agents" },
+        { "path_line": "DESIGN.md:270", "snippet": "This claim is part of `verify.bat` (egress smoke: container runs with network egress blocked except the published port; all features pass)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "G3 has exactly two genuinely weak points, and both are more than copyedits: (a) 'emitters are ... byte-capped' misattributes the cap location — the shim contract reads stdin fully with no truncation step while the caps are specified at storage/ingest in §11.3, so CC48's 'caps at ingest' silently corrects a factual misstatement inside a guarantee; (b) the try/catch mechanism appears in no named test — verify.bat's stated inventory is unit + parity + smoke — so the proposed characterization test is new enforcement, not rewording.",
+      "evidence": [
+        { "path_line": "DESIGN.md:14", "snippet": "emitters are fire-and-forget, always-exit-0, byte-capped" },
+        { "path_line": "DESIGN.md:59", "snippet": "read stdin fully → wrap as envelope" },
+        { "path_line": "DESIGN.md:271", "snippet": "prompts, tool args/results stored with byte caps — text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB" },
+        { "path_line": "DESIGN.md:260", "snippet": "`verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "§11.4 is conceded as a tense defect — 'never' followed in the same line by the parenthetical that revokes it for Phase 2 — and the deeper finding is a strength split: the doc states the no-LLM guarantee at two different strengths, G3's qualified 'by default' versus 11.4's flat 'never'. CC48's v1-scoped rewording is correct but must land on both lines as one canonical statement; D-K already carries the opt-in qualifier on the Phase-2 side.",
+      "evidence": [
+        { "path_line": "DESIGN.md:272", "snippet": "11.4 No token burn: Argus never calls an LLM. (AI summaries are Phase 2, opt-in, cached, and clearly costed.)" },
+        { "path_line": "DESIGN.md:14", "snippet": "the system makes zero LLM calls and zero external network calls by default" },
+        { "path_line": "DESIGN.md:307", "snippet": "D-K AI one-line summaries (opt-in, cached, Haiku-class)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Count 4: the accused sentence contains its own correction twice — 'feed one ingest endpoint' names the shared sink, and it already closes with the exact phrase CC48 proposes to introduce ('mutually gap-filling'). The defective token is the single adjective 'independent'; the rest of the sentence (any subset may be active; each sufficient for partial service) is true and load-bearing and must survive the edit.",
+      "evidence": [
+        { "path_line": "DESIGN.md:54", "snippet": "Three independent capture paths feed one ingest endpoint. Any subset may be active; each is sufficient for partial service, and together they are mutually gap-filling (§12.1)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The non-independence is deeper than K7's shared sink and the doc says so: the third capture path runs inside the server process itself, so end-to-end path independence was never the design. The property that actually earns the resilience story is not independence but the durable log — agent-written files outlive any Argus outage and the tailer closes push gaps automatically — and that is the claim the §3 rewrite should make, because it is strictly stronger and actually true.",
+      "evidence": [
+        { "path_line": "DESIGN.md:71", "snippet": "Runs inside the server process." },
+        { "path_line": "DESIGN.md:317", "snippet": "K7: Single-container design means tailer + ingest + SSE share one process; a tailer bug could affect ingest — mitigated by module isolation + watchdog" },
+        { "path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Applying B9's standard uniformly, the loudest overclaim is one the question did not cite: the tagline 'Every agent. Every move. Live.' — 'Live' overstates the zero-config tier (the tail path is polling at 400/1200ms intervals, push paths are optional installs) and 'Every move' overstates redacted deployments (metadata-only ingest drops bodies). Either the tagline takes the same tier honesty or the doc marks taglines non-normative.",
+      "evidence": [
+        { "path_line": "DESIGN.md:5", "snippet": "Tagline: \"Every agent. Every move. Live.\"" },
+        { "path_line": "DESIGN.md:72", "snippet": "chokidar with `usePolling: true, interval: 400, binaryInterval: 1200`" },
+        { "path_line": "DESIGN.md:271", "snippet": "`ARGUS_REDACT_CONTENT=1` switches ingest to metadata-only (drops prompt/content/args bodies, keeps names/counts/hashes)" }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "'Product guarantees' is read as §1.1 goals + the §11 claims + the §3 intro sentence; the doc has no separate marketing surface except the line-5 tagline, which is treated as in-scope for uniformity of the B9 standard.",
+    "verify.bat's parenthetical at DESIGN.md:260 is read as the named test inventory; if it is illustrative rather than exhaustive, the G3 finding softens from 'try/catch untested' to 'test unstated' — either way the characterization test is not in evidence.",
+    "'Independent' at DESIGN.md:54 is read in its §3 context as describing the three capture mechanisms (push hook, push extension, pull tailer); the overclaim reading requires the failure-domain sense of the word, which K7 then contradicts.",
+    "The inferred tick (DESIGN.md:169) and hollow amber dot (DESIGN.md:224) are v1 UI commitments — they sit in the v1 views spec §9.2 — so 'inferred attention' is shippable wording for the G2 rewrite, not a promise of new work."
+  ],
+  "refutations": [
+    "Branch framing on count 1 is misattributed: 'G2's zero-config baseline vs K2's admission that the flagship Needs-You signal is heuristic' — but G2 (DESIGN.md:13) promises only 'history + liveness' and never claims Needs-You at zero config; the flagship attention framing is G1's (DESIGN.md:12). Zero-config tail in fact delivers inferred needs_you ABOVE G2's letter (DESIGN.md:169), already visually bounded (DESIGN.md:224). The overclaim is a G1+G2 composition effect, so CC48's G2-only rewrite must also be reflected at G1 (e.g., 'attention-first — precise with hooks, inferred without (K2)') or the headline keeps overclaiming after the fix.",
+    "CC48's verdict 'wording defects, not architecture defects' is correct on all four counts, but its remediation accounting is off by two artifacts on G3: the characterization test exists nowhere in the doc's named verify inventory (DESIGN.md:260) — it is new enforcement — and 'caps at ingest' is a factual correction of G3's emitter attribution (the shim reads stdin fully, DESIGN.md:59; the caps live at storage/ingest, DESIGN.md:271). Both are small spec changes; booking them as wording hides that one clause of 'never harm' was unenforced and another was misattributed as written.",
+    "CC48's §11.4 fix as scoped leaves the doc stating one guarantee at two strengths: rewriting 272 to 'v1 makes zero LLM calls, period' while G3 (DESIGN.md:14) still reads 'zero LLM calls and zero external network calls by default' preserves exactly the qualifier mismatch this branch caught. The fix must produce one canonical statement (v1 unconditional; Phase-2 D-K opt-in, off by default) with the other line pointing to it.",
+    "CC48's '§2/§3 replace independent with mutually gap-filling' is textually half-vacuous: DESIGN.md:54 already closes with 'together they are mutually gap-filling (§12.1)'. The operative edit is deleting or scoping one adjective while preserving the sentence's true content (any-subset-active, each-sufficient-for-partial-service), and the replacement headline property should be the one doing the actual resilience work — files are the durable log and gap-fill is automatic (DESIGN.md:279), which holds independently of Argus process availability and is strictly stronger than path-count rhetoric."
+  ],
+  "follow_up_questions": [
+    "Should the doc adopt a guarantee taxonomy — [invariant: mechanism] / [default: flag] / [v1-scope: phase pointer] / [tier: install state] — so every absolute in §1/§11 carries its class inline, generalizing the §5.3/K3 house pattern (DESIGN.md:161/313)?",
+    "For the G3 characterization test: what does it assert — a fixture PI session with a deliberately-throwing handler verifying no extension_error surfaces and event flow continues — and does it get a named entry in verify.bat's inventory line (DESIGN.md:260)?",
+    "Where does byte-capping actually execute — shim, extension, or server ingest — and should the shim contract (DESIGN.md:59) gain a truncation step so a pathological multi-megabyte stdin never transits the loopback at all?",
+    "Does the try/catch-total discipline (DESIGN.md:66) extend to extension module-load and subscription-registration failures, or only handler bodies — and what does PI's TUI show on a load-time throw?",
+    "After the G2 rewrite, does G1 keep 'grouped attention-first' unqualified, or take a pointer to the precise/inferred tier (K2)?",
+    "Is the tagline (DESIGN.md:5) normative product copy subject to the same overclaim standard as §1.1, or explicitly exempt?"
+  ],
+  "open_unknowns": [
+    "Whether the extension's try/catch covers load-time and subscription-registration failures — DESIGN.md:66 specifies 'Every handler body'; load-time behavior is evidence-silent, and that is the residual extension_error vector even after the wording fix.",
+    "The execution locus of byte caps — DESIGN.md:14 attributes capping to emitters, the shim contract at DESIGN.md:59 contains no truncation step, and DESIGN.md:271 specifies caps at storage/ingest; the doc never resolves which layer truncates.",
+    "Whether verify.bat's list at DESIGN.md:260 is exhaustive or illustrative — this determines whether the G3 try/catch mechanism is 'untested' or merely 'test unstated', and whether CC48's characterization test is an addition or a documentation of intent.",
+    "Whether the batch-flush failure path (timer-driven, outside any handler body) is inside any stated error boundary — DESIGN.md:66 specifies ring-buffer-and-retry behavior on failure but names try/catch only for handler bodies; the isolation mechanism for the flush path itself is evidence-silent."
+  ]
+}

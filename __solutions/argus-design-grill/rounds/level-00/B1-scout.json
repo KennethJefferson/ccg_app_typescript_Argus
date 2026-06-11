@@ -1,0 +1,256 @@
+{
+  "persona": "scout",
+  "question_id": "B1",
+  "answer": "The §6.1 machine is NOT total as written; all four holes are textually confirmed, with two scope corrections. Hole 1: `permission_decision` appears in the 24-kind enum (DESIGN.md:109) and is one of only two clearers of the permission branch of needs_you (169), but none of the three normative mappings (111-114) produces it — CC hooks map PermissionRequest only to permission_request (112), CC tail maps permission-mode lines to custom (113), and the PI extension subscribes to no permission events at all (65, 114). A GRANTED permission clears via tool_end (169 lists tool_end; PostToolUse→tool_end(status=ok) at 112), so the pin is specific to denied/abandoned permissions: the predicate '...no matching permission_decision/tool_end for the same call_id yet' (169) stays true forever, and the tie priority needs_you > done (174) means even a session_end (172) cannot demote it — a dead session with a denied/unanswered permission shows needs_you permanently. Note the design internally assumes decision events exist: the Timeline view renders a 'request→decision delta' lane (228). Scope correction: while the session is ALIVE and the prompt genuinely pending, pinning is the intended product behavior (12, 224); the defect is the denied case and the dead-session case. Hole 2: heartbeat is an event kind (109) emitted every 30s while a PI session is open (78); working is 'any event in the last 60s' (170) with no stated heartbeat exclusion anywhere, so working is permanently true and both idle branches (171) are unreachable for PI-with-extension sessions. Line 168 lists 'PI heartbeat' as an input separate from 'events', hinting the intent CC48's fix (b) codifies — but the text never states the exclusion. Hole 3: the notification trigger (169) has no exit qualifier, unlike the permission branch ('yet') and unlike error, which gets an explicit exit ('sticky until any later successful event', 173) — the absence is a gap, not a stylistic convention. Hole 4: a session with no liveness source (78 says these 'degrade to event-recency heuristics (§6)') whose last kind is not stop/turn_end satisfies no predicate between 60s and 5min of silence: working false after 60s (170), idle's first branch needs 'alive' and its ALSO branch needs last kind ∈ {stop, turn_end} (171), done needs >5min (172); no default state is defined (168 specifies only evaluation timing). Affected classes: PI tail-only without pi-telemetry (71) and generic /api/ingest sessions including the seeded demo (198, 258). On CC48's fixes: (a)'s PostToolUse→allowed leg merely restates 169's existing tool_end clearer; the new substance (denial synthesis, implicit clear, expiry) is consistent with 57/K1's parser-rev path, BUT a silent 30-min expiry contradicts the design's own purpose ('the 20-min silent waits it eliminates', 316) — the in-text precedent (115's 10-min unpaired-tool rule) renders stale items visibly as status=unknown rather than clearing, and 224's hollow-dot inferred styling is the ready-made visual. (d) is consistent with 78's degradation promise and K2's labeled-heuristic precedent (312). The fix set also misses one totality artifact it should cover: because session_end is itself 'any event in the last 60s' and working > done on ties (170, 174), EVERY ended session renders working for ~60s after ending.",
+  "claims": [
+    {
+      "claim": "permission_decision is defined in the kind enum and named as a clearer of needs_you, but none of the three normative source mappings (CC hooks, CC tail, PI) produces it: CC hooks map PermissionRequest only to permission_request, CC tail maps permission-mode lines to custom, and the PI mapping is 1:1 against a subscription list containing no permission events.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:109",
+          "snippet": "permission_request permission_decision notification"
+        },
+        {
+          "path_line": "DESIGN.md:111",
+          "snippet": "Source mappings (normative)"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PermissionRequest→permission_request · Notification→notification"
+        },
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "queue-operation/mode/permission-mode→custom"
+        },
+        {
+          "path_line": "DESIGN.md:114",
+          "snippet": "PI extension: 1:1 by name (§3.2 list)"
+        },
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "`tool_call`, `tool_result`, `model_select`, `session_compact`"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "A denied or abandoned permission pins needs_you forever: the trigger predicate remains true because no permission_decision or same-call_id tool_end ever arrives, and the tie priority needs_you > done means even session_end or liveness loss (the done conditions) cannot demote the session. On the installed binary, even a future PermissionDenied hook would arrive as kind custom, which the status machine never reads.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "permission_request with no matching permission_decision/tool_end for the same call_id yet"
+        },
+        {
+          "path_line": "DESIGN.md:174",
+          "snippet": "Priority on ties: needs_you > error > working > idle > done."
+        },
+        {
+          "path_line": "DESIGN.md:172",
+          "snippet": "→ done: session_end/agent_end seen; OR liveness source gone AND silence >5min."
+        },
+        {
+          "path_line": "DESIGN.md:57",
+          "snippet": "Newer doc-only events (PostCompact, StopFailure, PermissionDenied, …) are forward-compatible: the envelope passes unknown `hook_event_name` through as `kind: custom`"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The GRANTED-permission path is already covered by the text: line 169 lists tool_end for the same call_id as a clearer, and PostToolUse maps to tool_end(status=ok), so the pinning defect is specific to deny/abandon outcomes, not all permissions.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "no matching permission_decision/tool_end for the same call_id yet"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "PostToolUse→tool_end(status=ok)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design internally assumes permission_decision events exist even though nothing produces them: the Session Detail Timeline renders permission-wait segments as a request-to-decision delta, a UI feature that is uncomputable for the same reason the status clearer is.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:228",
+          "snippet": "permission-wait segments rendered as their own amber lane (request→decision delta)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "heartbeat is a first-class event kind emitted every 30s while a PI session is open, and the working predicate is 'any event in the last 60s' with no heartbeat exclusion stated anywhere in the document — so for PI sessions with the extension installed, working is permanently true while the session is open and idle is unreachable (its first branch requires 'no events for >60s'; its ALSO branch requires last kind ∈ {stop, turn_end}, which a fresh heartbeat always displaces).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:109",
+          "snippet": "branch_nav error heartbeat custom"
+        },
+        {
+          "path_line": "DESIGN.md:78",
+          "snippet": "PI: argus-pi heartbeat event every 30s while a session is open"
+        },
+        {
+          "path_line": "DESIGN.md:170",
+          "snippet": "→ working: any event in the last 60s and not needs_you."
+        },
+        {
+          "path_line": "DESIGN.md:171",
+          "snippet": "→ idle: alive (registry pid fresh <10s / heartbeat fresh <60s) but no events for >60s"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Line 168 lists 'PI heartbeat' as a status-machine input SEPARATE from 'events', and line 171 uses heartbeat freshness only inside the aliveness test — the only textual hints that heartbeats were meant to feed liveness rather than the activity predicate. The exclusion CC48's fix (b) proposes is consistent with this apparent intent but is never stated.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:168",
+          "snippet": "Inputs: events, CC registry liveness, PI heartbeat. Evaluated on every event insert + 5s timer sweep."
+        },
+        {
+          "path_line": "DESIGN.md:171",
+          "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The notification-triggered needs_you branch has no exit condition: the permission branch carries an explicit clearing qualifier ('yet'), and the error state carries an explicit exit ('sticky until any later successful event'), but the notification branch is a bare existence predicate — the author demonstrably specifies exits when intended, so the absence is a genuine gap, not implied convention.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "OR notification with notification_type ∈ {permission_prompt, idle_prompt, elicitation_dialog}"
+        },
+        {
+          "path_line": "DESIGN.md:173",
+          "snippet": "error is sticky until any later successful event"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "A session with no liveness source whose last kind is not stop/turn_end is in no defined state between 60s and 5min of silence: working requires an event in the last 60s; idle requires either aliveness (absent by definition) or last kind ∈ {stop, turn_end}; done requires silence >5min; and the machine defines no default/fallback state — line 168 specifies only evaluation timing, and the only stickiness rule in the section belongs to error.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:78",
+          "snippet": "Sessions with no liveness source degrade to event-recency heuristics (§6)."
+        },
+        {
+          "path_line": "DESIGN.md:170",
+          "snippet": "any event in the last 60s"
+        },
+        {
+          "path_line": "DESIGN.md:171",
+          "snippet": "ALSO any session whose last kind ∈ {stop, turn_end} and silence >60s"
+        },
+        {
+          "path_line": "DESIGN.md:172",
+          "snippet": "OR liveness source gone AND silence >5min"
+        },
+        {
+          "path_line": "DESIGN.md:168",
+          "snippet": "Evaluated on every event insert + 5s timer sweep."
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The no-liveness class is real and includes at least: PI tail-only sessions on machines without pi-telemetry (the telemetry watch root is conditional, 'IF present'), and sessions ingested via the generic POST /api/ingest path — including the shipped demo fleet, which deliberately contains a needs_you permission card that under hole 1 also has no producible clearer.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:71",
+          "snippet": "and IF present `/host/pi/telemetry/instances/*.json` (pi-telemetry heartbeats; treated stale after 10s per its contract)"
+        },
+        {
+          "path_line": "DESIGN.md:198",
+          "snippet": "canonical envelope(s) — generic/demo/third-agent path"
+        },
+        {
+          "path_line": "DESIGN.md:258",
+          "snippet": "incl. a needs_you permission card"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The enum-vs-mapping totality problem is systemic, not unique to permission_decision: the error state's second trigger references a 'terminal API-error event', and kind error exists in the enum, but no mapping in §4.3 produces kind error either — so that trigger is likewise unproducible as specified (the error state remains reachable via its first trigger, tool_end(status=error) bursts).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:173",
+          "snippet": "or terminal API-error event"
+        },
+        {
+          "path_line": "DESIGN.md:109",
+          "snippet": "branch_nav error heartbeat custom"
+        },
+        {
+          "path_line": "DESIGN.md:112",
+          "snippet": "unknown→custom(name=hook_event_name)"
+        }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "PI sessions observed via push can never enter needs_you at all: the extension's subscription list contains no permission or notification events, the first two needs_you triggers require exactly those kinds, and the third trigger is explicitly labeled a tail-only fallback.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "Subscriptions: `session_start`, `session_shutdown`, `before_agent_start`"
+        },
+        {
+          "path_line": "DESIGN.md:169",
+          "snippet": "(tail-only fallback) last entry is an assistant tool_use with no tool_result for ≥5s"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design already contains the precedents CC48's fixes need: a staleness-expiry pattern exists (unpaired tool_start older than 10min renders as abandoned status=unknown — visibly marked, never silently cleared), and K2 establishes the labeled-heuristic convention (inferred needs_you false positives are 'mitigated by the inferred visual tick'), with the hollow-vs-solid amber dot as the existing UI affordance.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:115",
+          "snippet": "unpaired tool_start older than 10min is rendered as abandoned (status=unknown), never blocks anything"
+        },
+        {
+          "path_line": "DESIGN.md:312",
+          "snippet": "the 5s-inferred needs_you heuristic has false positives (long-running tools) — mitigated by the \"inferred\" visual tick"
+        },
+        {
+          "path_line": "DESIGN.md:224",
+          "snippet": "inferred needs_you shows a hollow (vs solid) amber dot"
+        }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "Heartbeat envelopes are inserted into the events table like any other kind (heartbeat is in the 4.2 enum and no filtering is specified), so they count as 'any event' for line 170 unless an exclusion is added.",
+    "'silence' in lines 171-172 means time since the session's last stored event.",
+    "'liveness source gone' in line 172 is read charitably to include 'never present'; under a strict reading ('gone' implies 'was there'), hole 4 widens — no-liveness sessions could never reach done except via an explicit session_end/agent_end.",
+    "The §4.3 mapping lists are exhaustive for what each capture path can emit, per the section's own '(normative)' label (line 111).",
+    "The 14-event installed-binary reality (line 57) holds: PermissionDenied is not wired, so denial is invisible to the hook path on this machine."
+  ],
+  "refutations": [
+    "The question's 'abandoned permission pins needs_you forever' overstates one sub-case: while the session is ALIVE and the prompt is genuinely pending, permanent needs_you is the intended product behavior — attention-first grouping and oldest-wait-first sorting are the headline feature, and K6 frames eliminating 20-minute silent waits as the point. The defect form of 'abandoned' is only the dead/ended session still beating done via the 174 priority. [cites: DESIGN.md:12; DESIGN.md:224; DESIGN.md:316]",
+    "CC48 fix (a)'s first leg ('PostToolUse with the same call_id → allowed') is not a new mechanism — line 169 already names tool_end for the same call_id as a clearer and line 112 already maps PostToolUse to tool_end(status=ok). The genuinely new substance in (a) is denial synthesis, the implicit-clear-on-successor rule, and the stale expiry. [cites: DESIGN.md:169; DESIGN.md:112]",
+    "CC48's unconditional 30-min stale-expiry on attention conflicts with the design's stated purpose: K6 names 20-minute silent waits as exactly what the product eliminates, so silently clearing attention at 30 minutes reintroduces that blindness for the longest (most valuable) waits. The in-text precedent for staleness (line 115) marks the item visibly as abandoned/status=unknown rather than clearing it; expiry should demote to an 'inferred/stale' visual state (the hollow-dot affordance exists) or be gated on liveness, not silently clear. [cites: DESIGN.md:316; DESIGN.md:115; DESIGN.md:224]",
+    "CC48's fix set is incomplete against the totality/priority defects it diagnoses: because session_end is itself 'any event in the last 60s', and the priority rule ranks working above idle and done, EVERY session that ends renders working for up to 60s after its terminal event — none of fixes (a)-(d) addresses this. The remedy (done outranks working once session_end/agent_end is seen, or terminal events excluded from the activity predicate) is missing from the recommended answer. [cites: DESIGN.md:170; DESIGN.md:174; DESIGN.md:172]",
+    "Hole 1's severity may be narrower than 'forever' in hook+tail deployments: line 113 has the tailer emit tool_end enrichment from transcript 'user lines with tool_result'. IF Claude Code writes a denial tool_result into the transcript when a permission is refused (behavior the document neither states nor relies on), the tail path would produce the clearing tool_end for that call_id. This cannot be confirmed from the document — it is an open unknown, not a rebuttal — but it bounds the defect to hook-only windows if true. [cites: DESIGN.md:113]"
+  ],
+  "follow_up_questions": [
+    "Does Claude Code write a tool_result line (denial message) into the transcript JSONL when a permission is denied? If yes, tail enrichment (113) is the de facto denial clearer and fix (a) can lean on it; if no, denial synthesis must come from elsewhere.",
+    "Are heartbeat envelopes intended to be persisted in the events table at all, or consumed only by the liveness module? Line 168's input separation hints at the latter but storage behavior is unspecified.",
+    "What is the intended behavior when no status predicate matches — keep previous state, or is there an implicit default? Line 168 defines evaluation timing only.",
+    "Does 'liveness source gone' (172) include 'never present', and does a present-but-stale CC registry file (78: 'presence + updatedAt freshness = alive') count as 'gone'?",
+    "Which mapping is supposed to produce the 'terminal API-error event' kind consumed by line 173?",
+    "Should done outrank working once session_end/agent_end is seen, to eliminate the 60s working-after-end artifact created by 170+174?"
+  ],
+  "open_unknowns": [
+    "CC transcript behavior on permission denial (whether a tool_result/denial line is written) is outside this document — it determines whether the tailer accidentally closes hole 1 in hook+tail deployments.",
+    "Whether PI ever surfaces permission/approval prompts observable by the extension is not addressed; PI-push sessions' inability to reach needs_you (65, 169) may be intentional scope or an unnoticed gap.",
+    "Whether heartbeats are stored as events or held in memory is unspecified; hole 2's literal reading assumes storage, and the fix differs (ingest-time exclusion vs predicate-time exclusion) depending on the answer.",
+    "The document never defines a fallback/retained state for sessions matching no predicate, so the actual rendered status in the 60s-5min no-liveness window is implementation-defined, not designed.",
+    "Whether the seeded demo fleet (258) is exempted from the status machine or expected to pin needs_you permanently as a display fixture is unstated."
+  ]
+}

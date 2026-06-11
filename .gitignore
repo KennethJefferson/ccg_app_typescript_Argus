@@ -1,0 +1,27 @@
+# dependencies / runtime
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+.env
+
+# third-party reference clones (656MB, 21 repos, own licenses) — research material, not ours to redistribute
+__references/
+
+# PI runtime state (grill copies of its artifacts live in __solutions/argus-design-grill/)
+.pi/
+
+# scratch work dirs
+__files.ccg/__temp/
+__files.pi/
+
+# archived inner-repo git store (history preserved on branch app-core-history)
+**/.git.bak/
+
+# machine-local settings
+.claude/settings.local.json
+
+# OS noise
+Thumbs.db
+Desktop.ini
+.DS_Store

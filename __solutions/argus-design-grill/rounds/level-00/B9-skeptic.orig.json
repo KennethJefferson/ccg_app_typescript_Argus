@@ -1,0 +1,218 @@
+{
+  "schema": "interview-answer",
+  "persona": "skeptic",
+  "question_id": "B9",
+  "round": 1,
+  "question": "Do the product guarantees overclaim relative to the design's own qualifiers?",
+  "verdict": "refuted",
+  "verdict_detail": "Double refutation. (1) The question's premise is confirmed directly from the text: all four cited guarantees use absolute or unconditional language ('never harm', 'never calls an LLM', 'independent', 'with NO changes ... the deck shows history + liveness') that the document's own qualifier sections (K1/K2/K7, §12.1, §14 Phase-2, §3.4) contradict. (2) CC48's framing — 'wording defects, not architecture defects' — is refuted on its own evidence: the 'characterization test' it cites for G3 does not exist anywhere in the artifact; the 'independent → mutually gap-filling' edit is a null diff because line 54 already says 'mutually gap-filling', and the replacement phrase is itself false (gap-fill is one-directional and file-backed-only); the G2 reword changes zero deck behavior because inferred and confirmed needs_you share one state, one tie priority, and one sort key; and §11.4 v1-scoping is only available as a fix because no architectural egress boundary exists to scope into — an architecture absence dressed as a scoping note. At least two of the four tensions are structural. PI-host-behavior questions (extension load-error and unhandled-rejection policy) are UNRESOLVED because the document is silent.",
+  "answer_summary": "Yes, the guarantees overclaim — and not only lexically. G2+G1 promise an attention-first deck with liveness under zero config while K2 concedes the attention signal is heuristic, false-positive-prone, and partially blind, with 'recommending the hooks installer' (i.e., abandoning zero-config) as the design's own mitigation. G3 says 'can never harm' while line 66 names a TUI-visible failure mode, the stated containment (handler-body try/catch) cannot by construction cover the design's own out-of-handler machinery (fire-and-forget fetch rejections, retry tick, batch timer, global-extension load errors), and G3's 'byte-capped' emitter property has no emitter-side spec (the shim forwards stdin verbatim; caps live in storage policy §11.3). §11.4's 'never calls an LLM' is contradicted by its own parenthetical and the zero-egress web is enforced only by a CI smoke whose premise Phase-2 D-F/D-G/D-K abolish. 'Three independent capture paths' is contradicted by the same sentence ('feed one ingest endpoint'), by the one-process/one-DB topology, and by K7. CC48's wording-only remediation cites a nonexistent test, re-labels one sentence with words it already contains, and leaves the loudest claims (tagline, G1, 12.1's 'gap-fill is automatic', G4's CC leg) untouched.",
+  "claims": [
+    {
+      "id": "C1",
+      "text": "G2 promises that with zero config 'the deck shows history + liveness', and G1 makes attention-first grouping (Needs You first) the headline product — while K2 concedes tail-only deployments cannot see permission-wait directly and the inferred heuristic has false positives. K2's own second mitigation is 'recommending the hooks installer', i.e., the design's remedy for the zero-config gap is to leave zero-config: an in-document concession that the baseline cannot deliver the headline grouping.",
+      "citations": [
+        {"path_line": "DESIGN.md:13", "snippet": "Zero-config baseline: with NO changes to any agent config, the deck shows history + liveness by reading agent data dirs through read-only mounts."},
+        {"path_line": "DESIGN.md:12", "snippet": "grouped attention-first (Needs You → Working → Idle → Done)"},
+        {"path_line": "DESIGN.md:312", "snippet": "K2: Tail-only deployments cannot see permission-wait directly; the 5s-inferred needs_you heuristic has false positives (long-running tools) — mitigated by the \"inferred\" visual tick and by recommending the hooks installer."}
+      ]
+    },
+    {
+      "id": "C2",
+      "text": "The K2 problem is behavioral, not lexical: inferred needs_you enters the SAME state, with the SAME tie priority, and the SAME attention_since sort key as a confirmed permission-wait; the only differentiation anywhere in the design is a hollow dot glyph. A long-running tool (K2's named false positive) therefore sorts to the top of the fleet among genuine waits. That is a property of the status machine and the sort key, and no rewording of G2 changes it.",
+      "citations": [
+        {"path_line": "DESIGN.md:169", "snippet": "(tail-only fallback) last entry is an assistant tool_use with no tool_result for ≥5s → needs_you (inferred=true, shown with an \"inferred\" tick)"},
+        {"path_line": "DESIGN.md:174", "snippet": "Priority on ties: needs_you > error > working > idle > done. `attention_since` records entry into needs_you (fleet sorts by it; oldest wait first)."},
+        {"path_line": "DESIGN.md:224", "snippet": "needs_you cards: amber edge glow + sort-to-top by attention_since; inferred needs_you shows a hollow (vs solid) amber dot."}
+      ]
+    },
+    {
+      "id": "C3",
+      "text": "Zero-config attention also has a false-NEGATIVE class that K2 does not list: needs_you via notification_type (permission_prompt, idle_prompt, elicitation_dialog) is producible only from push sources (the Notification hook mapping), and the tail mapping produces no permission_request or notification kinds at all — the tail-only fallback covers solely the assistant tool_use-without-result pattern. K2's 'cannot see permission-wait directly' understates the blind spot the guarantee text papers over.",
+      "citations": [
+        {"path_line": "DESIGN.md:169", "snippet": "OR notification with notification_type ∈ {permission_prompt, idle_prompt, elicitation_dialog}"},
+        {"path_line": "DESIGN.md:112", "snippet": "PermissionRequest→permission_request · Notification→notification · Stop→stop"},
+        {"path_line": "DESIGN.md:113", "snippet": "CC transcripts (tail): assistant lines→assistant_message (usage attached"},
+        {"path_line": "DESIGN.md:312", "snippet": "K2: Tail-only deployments cannot see permission-wait directly"}
+      ]
+    },
+    {
+      "id": "C4",
+      "text": "G2's 'liveness' leg overclaims for PI specifically: under zero config, PI liveness exists only IF third-party pi-telemetry instance files happen to be present; the argus-pi heartbeat is a push integration (not zero-config); otherwise sessions 'degrade to event-recency heuristics'. 'The deck shows history + liveness' is therefore conditional where the guarantee states it unconditionally.",
+      "citations": [
+        {"path_line": "DESIGN.md:13", "snippet": "with NO changes to any agent config, the deck shows history + liveness"},
+        {"path_line": "DESIGN.md:71", "snippet": "and IF present `/host/pi/telemetry/instances/*.json` (pi-telemetry heartbeats; treated stale after 10s per its contract)"},
+        {"path_line": "DESIGN.md:78", "snippet": "PI: argus-pi heartbeat event every 30s while a session is open; or pi-telemetry instance files if present. Sessions with no liveness source degrade to event-recency heuristics (§6)."}
+      ]
+    },
+    {
+      "id": "C5",
+      "text": "G3 asserts 'byte-capped' as an emitter property, but no emitter contract specifies a byte cap: the CC shim 'forwards stdin verbatim as payload', and the PI extension's queue caps event COUNT (≤500 ring buffer), not bytes. The only caps in the document are the storage policy ('stored with byte caps', §11.3) and the ingest batch limit. As written, the guarantee attributes to emitters a property only the server has — and an unbounded-byte ring buffer inside the observed agent's process is itself a memory-pressure harm channel against 'can never harm'.",
+      "citations": [
+        {"path_line": "DESIGN.md:14", "snippet": "emitters are fire-and-forget, always-exit-0, byte-capped"},
+        {"path_line": "DESIGN.md:60", "snippet": "The shim forwards stdin verbatim as `payload` and hoists only `source_app` (= leaf dir name of `cwd`) and `ts`."},
+        {"path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick"},
+        {"path_line": "DESIGN.md:271", "snippet": "prompts, tool args/results stored with byte caps — text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB"}
+      ]
+    },
+    {
+      "id": "C6",
+      "text": "§11.4 contradicts itself within one line: 'Argus never calls an LLM' followed immediately by the parenthetical scheduling exactly that for Phase 2. The zero-egress property web (G3 'zero external network calls by default', 11.2 'NO outbound network calls at runtime') is enforced by a CI smoke test only — and at least three Phase-2 seeds (D-F web-push alerting, D-G multi-machine aggregation, D-K AI summaries) abolish the test's premise. No egress-boundary element (allowlist, capability flag, separate egress service) exists anywhere in §2, §10, or §11.",
+      "citations": [
+        {"path_line": "DESIGN.md:272", "snippet": "11.4 No token burn: Argus never calls an LLM. (AI summaries are Phase 2, opt-in, cached, and clearly costed.)"},
+        {"path_line": "DESIGN.md:14", "snippet": "the system makes zero LLM calls and zero external network calls by default"},
+        {"path_line": "DESIGN.md:270", "snippet": "This claim is part of `verify.bat` (egress smoke: container runs with network egress blocked except the published port; all features pass)."},
+        {"path_line": "DESIGN.md:307", "snippet": "D-F desktop/web-push alerting on needs_you/error/burn · D-G multi-machine aggregation"},
+        {"path_line": "DESIGN.md:307", "snippet": "D-K AI one-line summaries (opt-in, cached, Haiku-class)"}
+      ]
+    },
+    {
+      "id": "C7",
+      "text": "'Three independent capture paths' is contradicted within its own sentence — the paths 'feed one ingest endpoint' — and by the topology: one container, one process, one DB, one serialized writer queue. A process or container outage stops all three paths simultaneously; K7 concedes a tailer bug can affect ingest. Independence holds at the emission point and nowhere downstream; the failure dimension users care about is common-mode.",
+      "citations": [
+        {"path_line": "DESIGN.md:54", "snippet": "Three independent capture paths feed one ingest endpoint."},
+        {"path_line": "DESIGN.md:46", "snippet": "One container, one process, one DB."},
+        {"path_line": "DESIGN.md:156", "snippet": "Single writer: ALL inserts go through one serialized writer queue in the server process"},
+        {"path_line": "DESIGN.md:317", "snippet": "K7: Single-container design means tailer + ingest + SSE share one process; a tailer bug could affect ingest"}
+      ]
+    },
+    {
+      "id": "C8",
+      "text": "Gap-filling is one-directional and partial, so even the softer phrase already in line 54 overclaims. §12.1 defines gap-fill only as push gaps closed by the tailer. Nothing closes tailer gaps via push: CC usage tokens attach only on transcript assistant lines (the 14 wired hook events include no usage-bearing assistant event), so G4's CC money figures flow through the tail path alone — a tailer bug (K7's own hypothesis) breaks 'Numbers users can trust' with zero redundancy. Conversely, CC hook events lost during a collector outage are unrecoverable: the shim has no buffer ('swallow ALL errors'), and transcripts never contain permission_request/notification kinds (K2's own premise) — so 'gap-fill is automatic' restores only the transcript-backed subset, excluding precisely the attention layer that push exists to provide.",
+      "citations": [
+        {"path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log) — gap-fill is automatic, not manual."},
+        {"path_line": "DESIGN.md:57", "snippet": "Events wired (the 14 verified present in the installed binary v2.1.170): `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop`, `SubagentStart`, `SubagentStop`, `PreCompact`, `TaskCompleted`, `TeammateIdle`."},
+        {"path_line": "DESIGN.md:113", "snippet": "CC transcripts (tail): assistant lines→assistant_message (usage attached"},
+        {"path_line": "DESIGN.md:186", "snippet": "CC: compute from usage tokens × `model_pricing` (cost_source=computed)"},
+        {"path_line": "DESIGN.md:59", "snippet": "swallow ALL errors → `process.exit(0)` unconditionally"},
+        {"path_line": "DESIGN.md:15", "snippet": "G4: Numbers users can trust"}
+      ]
+    },
+    {
+      "id": "C9",
+      "text": "The document's loudest guarantees — the tagline 'Every agent. Every move. Live.' and G1's 'every Claude Code (CC) and PI agent ... live state' — are qualified by K1 (hook coverage is version-dependent), K2 (attention blindness), the 30-day tail window, and conditional PI liveness. These apex claims appear in no remediation list, CC48's included.",
+      "citations": [
+        {"path_line": "DESIGN.md:5", "snippet": "Tagline: \"Every agent. Every move. Live.\""},
+        {"path_line": "DESIGN.md:12", "snippet": "One web deck showing every Claude Code (CC) and PI agent on this machine — live state, history, cost"},
+        {"path_line": "DESIGN.md:311", "snippet": "K1: Hook-event coverage is version-dependent (14 today; doc shows 29 on newer builds)"},
+        {"path_line": "DESIGN.md:72", "snippet": "only files with mtime within `ARGUS_TAIL_WINDOW_DAYS` (default 30) are watched"}
+      ]
+    }
+  ],
+  "refutations": [
+    {
+      "id": "R1",
+      "target": "CC48 framing: 'wording defects, not architecture defects'",
+      "text": "The dichotomy is itself an overclaim, demonstrated by CC48's own remediation list: (a) one cited mechanism is fabricated relative to the artifact — no characterization, crash, or fault-injection test exists anywhere; verify.bat's enumerated contents are 'unit + ccusage parity fixture + a headless smoke', and §13's test-marked budgets cover shim timing, ingest throughput, and UI paint, never extension fault behavior; (b) one proposed edit is a null diff — line 54 already contains 'mutually gap-filling'; (c) two of the four tensions trace to structural properties (single-process convergence per K7/C7; in-process extension risk classes outside handler scope per R3; status-machine state collapse per C2). A remediation that renames states of affairs while deck behavior, failure correlation, and recovery asymmetry persist fixes the prose, not the product — and B9 is about product guarantees.",
+      "citations": [
+        {"path_line": "DESIGN.md:260", "snippet": "`verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)."},
+        {"path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]."},
+        {"path_line": "DESIGN.md:54", "snippet": "together they are mutually gap-filling (§12.1)"},
+        {"path_line": "DESIGN.md:317", "snippet": "K7: Single-container design means tailer + ingest + SSE share one process"}
+      ]
+    },
+    {
+      "id": "R2",
+      "target": "CC48: 'G2 reworded (inferred vs precise attention)'",
+      "text": "Relabeling changes no behavior: inferred and confirmed needs_you share one state, one tie priority, and one attention_since sort key (C2); the false-negative class (C3) and the conditional PI liveness (C4) are outside the reword's scope entirely; and the design's own K2 mitigation — 'recommending the hooks installer' — already concedes the zero-config baseline cannot deliver the attention product, a concession no adjective rewrites. If 'inferred attention' were honest, the Fleet's 'Needs you' stat tile and the sort order would have to differentiate inferred from confirmed; nothing in §6.1 or §9.2 does — the only distinction shipped is a hollow dot.",
+      "citations": [
+        {"path_line": "DESIGN.md:312", "snippet": "mitigated by the \"inferred\" visual tick and by recommending the hooks installer"},
+        {"path_line": "DESIGN.md:174", "snippet": "Priority on ties: needs_you > error > working > idle > done."},
+        {"path_line": "DESIGN.md:224", "snippet": "top 4-up stat header (Active now / Needs you / Cost today / Tokens today)"},
+        {"path_line": "DESIGN.md:224", "snippet": "inferred needs_you shows a hollow (vs solid) amber dot"}
+      ]
+    },
+    {
+      "id": "R3",
+      "target": "CC48: 'G3 mechanisms cited incl. characterization test'",
+      "text": "Two-part refutation. (i) The 'characterization test' is extra-textual: it appears nowhere in DESIGN.md; the document's only G3 mechanisms are handler-body try/catch, fetch aborts, exit-0, and server-side caps. Defending 'can never harm' with a test the artifact does not contain is itself an overclaim. (ii) Even if added, handler-body try/catch is architecturally insufficient against the design's OWN delivery machinery, which runs outside handler bodies by construction: the fire-and-forget fetch's rejection lands after the handler returns (unhandled-rejection territory), 'retry next tick' is a timer callback, the ≤500ms batch flush is a timer loop, and a module-load/parse failure of the globally installed argus-pi.ts precedes any handler execution with every-project blast radius. The CC side ships a version-probe allowlist precisely because of version drift; the PI installer has no analogous probe — it just copies the file. 'Can never harm' for in-process code hosted by an uncharacterized runtime is unprovable; the honest guarantee is a containment list plus a residual-risk statement, which is an architectural redesign of the claim, not a wording polish.",
+      "citations": [
+        {"path_line": "DESIGN.md:66", "snippet": "Every handler body is wrapped in try/catch — a thrown handler would surface `extension_error` in the TUI, which violates G3."},
+        {"path_line": "DESIGN.md:66", "snippet": "fire-and-forget with 2s abort"},
+        {"path_line": "DESIGN.md:66", "snippet": "retry next tick"},
+        {"path_line": "DESIGN.md:64", "snippet": "installed by `install-pi-extension.bat` copying to `~\\.pi\\agent\\extensions\\argus-pi.ts` (global → covers every project)"},
+        {"path_line": "DESIGN.md:57", "snippet": "known-event allowlist keyed by `claude --version`, conservative fallback = the 14"},
+        {"path_line": "DESIGN.md:260", "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke"}
+      ]
+    },
+    {
+      "id": "R4",
+      "target": "CC48: '§11.4 scoped to v1'",
+      "text": "Version-scoping concedes the point while under-repairing the guarantee web. A guarantee that survives only until the roadmap executes is a release note, not a product property. The same Phase-2 seeds that break §11.4 also break G3's 'zero external network calls by default' and 11.2's 'NO outbound network calls at runtime' plus its egress smoke test — D-F (web-push), D-G (multi-machine), D-K (LLM) each require egress, and the design contains no egress-boundary architecture (no allowlist, no capability gate, no split service) to scope INTO. Prose-scoping is the only available fix precisely because no architectural invariant exists — which is an architecture finding wearing a wording costume. CC48's edit also fixes one sentence of an interdependent four-node web (G3, 11.2, 11.4, verify.bat) and leaves the other three mutually incoherent post-Phase-2.",
+      "citations": [
+        {"path_line": "DESIGN.md:272", "snippet": "Argus never calls an LLM. (AI summaries are Phase 2, opt-in, cached, and clearly costed.)"},
+        {"path_line": "DESIGN.md:270", "snippet": "Zero egress: the image makes NO outbound network calls at runtime"},
+        {"path_line": "DESIGN.md:14", "snippet": "zero LLM calls and zero external network calls by default"},
+        {"path_line": "DESIGN.md:307", "snippet": "D-F desktop/web-push alerting on needs_you/error/burn · D-G multi-machine aggregation"}
+      ]
+    },
+    {
+      "id": "R5",
+      "target": "CC48: \"'independent' → 'mutually gap-filling'\"",
+      "text": "(i) Null edit: line 54 already reads '... and together they are mutually gap-filling (§12.1)'. Recommending the sentence be relabeled with words it already contains repairs nothing and leaves 'independent' falsified by K7 in the same document. (ii) The replacement phrase itself overclaims: §12.1 defines gap-fill in one direction only (push gaps closed by tailer); no mechanism fills tailer gaps from push — CC usage/cost is tail-exclusive (C8), so 'mutually' is false in the dimension G4 stakes its trust claim on; and push-only attention kinds lost during a collector outage are unrecoverable because the durable log never contained them. Accurate wording would be 'one-directionally gap-filling, for file-backed data only' — which is no longer a guarantee anyone would print.",
+      "citations": [
+        {"path_line": "DESIGN.md:54", "snippet": "together they are mutually gap-filling (§12.1)"},
+        {"path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log)"},
+        {"path_line": "DESIGN.md:186", "snippet": "CC: compute from usage tokens × `model_pricing` (cost_source=computed)"},
+        {"path_line": "DESIGN.md:317", "snippet": "a tailer bug could affect ingest"}
+      ]
+    },
+    {
+      "id": "R6",
+      "target": "CC48 remediation set: coverage",
+      "text": "Even as a wording-only program, the four edits are incomplete on their own terms: they leave untouched the tagline ('Every agent. Every move. Live.') and G1's 'every ... agent ... live state' — the claims a user meets first — plus 12.1's 'gap-fill is automatic, not manual' and G4's 'Numbers users can trust', whose CC leg has a single-path dependency on the very component K7 nominates as the bug locus. A wording remediation that misses the loudest wording cannot support the verdict 'wording defects, fully remediated by rewording'.",
+      "citations": [
+        {"path_line": "DESIGN.md:5", "snippet": "Tagline: \"Every agent. Every move. Live.\""},
+        {"path_line": "DESIGN.md:12", "snippet": "One web deck showing every Claude Code (CC) and PI agent on this machine — live state, history, cost"},
+        {"path_line": "DESIGN.md:279", "snippet": "gap-fill is automatic, not manual"},
+        {"path_line": "DESIGN.md:15", "snippet": "G4: Numbers users can trust"}
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "O1",
+      "status": "UNRESOLVED",
+      "text": "PI extension-loader failure semantics: what happens when a globally installed extensions/argus-pi.ts fails to parse/compile/load (TS error, extension-API drift across PI versions)? Crash, quarantine, per-session banner? The document is silent, so G3's truth value for the load-error class — which executes before any try/catch-wrapped handler body exists — is indeterminable from the artifact.",
+      "citations": [
+        {"path_line": "DESIGN.md:64", "snippet": "copying to `~\\.pi\\agent\\extensions\\argus-pi.ts` (global → covers every project)"},
+        {"path_line": "DESIGN.md:66", "snippet": "Every handler body is wrapped in try/catch"}
+      ]
+    },
+    {
+      "id": "O2",
+      "status": "UNRESOLVED",
+      "text": "PI host policy for unhandled promise rejections raised by extension code after handler return (the fire-and-forget fetch, the retry-tick callback, the 500ms batch flush). Whether such a rejection surfaces extension_error, logs silently, or terminates anything is uncharacterized in the document; the design's only stated containment does not reach these paths.",
+      "citations": [
+        {"path_line": "DESIGN.md:66", "snippet": "in-memory queue, batch ≤50 events or 500ms"},
+        {"path_line": "DESIGN.md:66", "snippet": "fire-and-forget with 2s abort"}
+      ]
+    },
+    {
+      "id": "O3",
+      "status": "UNRESOLVED",
+      "text": "Locus of byte caps: §11.3 says content is 'stored with byte caps' and the envelope says 'byte-capped per 11.3', but the shim forwards stdin verbatim and the extension queue specifies no byte limit. If caps are server-side only, G3's emitter-side 'byte-capped' is false as written and the in-agent ring buffer is unbounded in bytes; if emitter-side capping is intended, no emitter contract documents it. The document does not resolve which is meant.",
+      "citations": [
+        {"path_line": "DESIGN.md:271", "snippet": "stored with byte caps — text fields ≤32,000 bytes"},
+        {"path_line": "DESIGN.md:98", "snippet": "raw, source-shaped JSON (byte-capped per 11.3)"},
+        {"path_line": "DESIGN.md:60", "snippet": "The shim forwards stdin verbatim as `payload`"}
+      ]
+    },
+    {
+      "id": "O4",
+      "status": "UNRESOLVED",
+      "text": "Does the Fleet 'Needs you' stat tile count inferred needs_you identically to confirmed? §9.2 differentiates only the card dot glyph. If counts are merged, zero-config decks display headline attention numbers known to include false positives, with no provenance marker at the tile level (contrast G4, which puts provenance labels on every dollar figure but none on attention figures).",
+      "citations": [
+        {"path_line": "DESIGN.md:224", "snippet": "top 4-up stat header (Active now / Needs you / Cost today / Tokens today)"},
+        {"path_line": "DESIGN.md:169", "snippet": "needs_you (inferred=true, shown with an \"inferred\" tick)"},
+        {"path_line": "DESIGN.md:15", "snippet": "provenance label (reported/computed) on every dollar figure"}
+      ]
+    }
+  ],
+  "minimum_adequate_fix_sketch": "Not blessed; listed to bound the gap between 'reword' and 'adequate'. (1) Split inferred vs confirmed attention in the state machine or at minimum in tie priority, attention_since sort, and the Needs-you tile count. (2) Rewrite G3 as a containment list plus residual risks (extension load error, post-handler async rejection, host-policy dependence); add a PI installer version/load probe symmetric to the CC allowlist; add an actual extension fault-injection test to verify.bat. (3) Specify emitter-side byte caps in the §3.1/§3.2 contracts or strike 'byte-capped' from G3's emitter clause. (4) Make zero-egress architectural: an egress capability flag with default-off enforcement that the egress smoke gates, so Phase-2 features extend rather than abolish the invariant; rescope G3/11.2/11.4 together, not 11.4 alone. (5) Rewrite line 54 to: three capture paths that fail independently of the observed agents but share collector fate (K7); gap-fill is tail-to-push only and file-backed only. (6) Qualify or K-list the tagline and G1. Until then, B9's answer is: yes, the guarantees overclaim, and partly architecturally.",
+  "confidence": {
+    "premise_confirmed_overclaims_exist": 0.95,
+    "cc48_wording_only_framing_refuted": 0.85,
+    "notes": "All textual contradictions (C1, C5, C6, C7, C8 single-path usage, R1 null-edit, R1 fabricated-test) are direct from the artifact. The G3 crash-class severity (R3-ii, O1, O2) depends on PI host behavior the document never characterizes — which is itself the point: 'can never harm' is asserted over an uncharacterized dependency, so the guarantee is unproven in the artifact regardless of how PI actually behaves."
+  }
+}

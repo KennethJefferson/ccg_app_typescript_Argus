@@ -1,0 +1,254 @@
+{
+  "persona": "skeptic",
+  "question_id": "B11",
+  "answer": "Verdict: refuted.\nTwo-part ruling. (1) The branch question gets a split answer that the recommended verdict flattens: per-hop WORK ceilings exist (10k queue, ≤200/50ms flushes, 30d tail window, client row caps) but at least four work paths carry NO stated bound — SSE resume replay depth over a no-retention table (C3), writer-queue memory (the valve counts events while every stated cap counts bytes, C2), tailer watch-set lifecycle plus discovery over read-only host trees Argus can never shrink (C4), and reader-side line size for blob-bearing transcript classes (C5) — plus one scheduled job whose work grows monotonically forever (daily full-DB VACUUM INTO, C6) and one recurring loop with an unstated working set (5s sweep, C8). (2) CC48's recommended closure is REFUTED as stated: 'bounded-by-design except disk' blesses count-bounds in the wrong units (R1); the surfacing fix re-ships a readout the design already specifies and understates the real footprint by up to ~8x by ignoring keep-7 backups in the same volume (R2); the 'documented volume envelope' would publish constants underivable from the document, against the design's own claims-become-tests discipline (R3); the prune affordance has no scope semantics — prune is defined for exactly one table — and silently crosses the design's own Phase-2 D-J boundary (R4); and 'deliberate' disk unboundedness has no designed terminal state, which §12's own header forbids (R5). The branch's verified-evidence list itself mistakes a browser render cap and an event-count cap for resource bounds and is textually wrong that DB growth is 'never surfaced' (C1, R6). Only 'no auto-prune' survives as documented product intent (DESIGN.md:153). Residuals O1-O7 UNRESOLVED.\nPartially — and not in the units that matter. The design bounds each hop by COUNT (10k queued events, ≤200-event flushes, 1,000 UI rows, 60 chart buckets) while exhaustion arrives in BYTES, ROWS, and FILES. The writer queue has no byte bound: the stated caps admit on the order of 80KB per event, so the 10k valve tolerates roughly 800MB of payload residency in the one shared process, and the §13 throughput test pins event count, never bytes. /api/stream's rowid resume offers full-history replay against a retention-off table with no depth bound, no page rule, and a 16-client figure labeled '(local reality)' with no enforcement and no [test] marker — while G6 invites every agent to curl it. The tailer's 30-day mtime window is an admission rule with no eviction or re-admission lifecycle, polling O(watched) every 400ms under an untested budget, and its discovery scan walks host trees that grow forever and that Argus — read-only mounts, DB-scoped prune — can never shrink. Valid multi-megabyte lines (file-history-snapshot, attachment) must be read and parsed whole: the 11.3 caps govern what is STORED, not what is read. On growth, 'except disk (deliberate)' undercounts disk: keep-7 daily VACUUM INTO can park ~8x the DB-file readout in the same argus-data volume, needs ~DB-size free headroom exactly when headroom is gone, has no §13 budget line, no Status readout, and no §12 disk-exhaustion entry despite the header's 'mechanism, not hope' promise; prune deletes from one table while the side index, tail_state, agents, tasks, and backups appear in no deletion sentence; the 1M-row fixture is a tested point on an axis the defaults guarantee will be exceeded. CC48's fix surfaces a number that already exists, understates the footprint, invents an envelope the text cannot derive, and pulls D-J forward without scope semantics. 'Bounded-by-design' is, as written, bounded-by-assertion in four places and growth-blind in one.\nMinimum adequate fix: Not blessed; listed to bound the gap. (1) Re-denominate bounds in the exhausting unit: a per-event total payload cap and a queue BYTE cap beside the 10k count, both [test]-marked, with a capped-size-event variant of the 2k/s replay fixture. (2) SSE replay bound: a maximum resume depth or a documented snapshot+since-window contract (resume older than N rows → client must re-bootstrap via /api/snapshot), explicit client-limit enforcement, and [test] markers on the two unmarked §13 lines — or strike those numbers. (3) Tailer lifecycle sentence: admission + eviction + re-admission rules, a watched-count budget with a stated shed behavior, and an explicit statement that discovery traverses an unprunable read-only host tree, with its cost characterized or directory-level mtime short-circuiting specified. (4) Reader-side max-line bound with skip + a dedicated counter (not parser_malformed_lines). (5) Growth visibility at volume level: DB + WAL + backup bytes on Status, a named meta counter producing measured events/day labeled computed, projection anchored to the §13 1M-row fixture, and backup age/success surfaced. (6) A §12 disk-exhaustion entry: SQLITE_FULL/insert-failure semantics, ingest's response, the backup-first-casualty ordering, and a VACUUM INTO headroom precondition with skip+surface behavior. (7) A prune-scope table enumerating every table/index/backup prune does and does not touch, plus what Usage 'All' renders afterward — D-J's rich UI can stay Phase 2; v1 owes only truthful scope. Retention-off itself stands as documented intent (DESIGN.md:153); the quarrel is with everything around it. Until these enter the document, B11 stays open.\nConfidence (panelist-stated): recommended_answer_insufficient_as_stated: 0.9; unbounded_work_paths_present_in_text: 0.85; growth_exception_underdesigned: 0.9; notes: Where domain knowledge enters and is flagged rather than asserted as text: VACUUM INTO's ~DB-size free-space requirement and the cost profile of a full-DB copy are SQLite properties, not document sentences — they are used to show the failure mode is UNWRITTEN, not to claim designed behavior; chokidar usePolling's O(watched)-per-interval stat cost is library behavior consistent with the doc's own polling rationale; a long SSE full-replay read transaction interacting with WAL checkpointing is a real SQLite hazard left out of the claims and noted only here. Arithmetic figures (~80KB/event, ~800MB queue residency, ~160MB/s, ~8x volume multiplier) are upper-bound multiplications of stated caps, not measurements. Several unbounded paths are unlikely to bite soon at single-dev scale (one user, 16 clients) — the refutation targets the CLAIM 'bounded-by-design', which is a property of the text, and the text does not state its bounds in the units that exhaust. The architect's B11 answer independently concedes the missing disk-exhaustion mode, the backup multiplier, and the sweep set; this answer additionally refutes the work-side verdict itself (queue bytes, SSE replay, tailer lifecycle, reader-side line size), which neither the branch evidence nor CC48's recommendation accounts for.",
+  "claims": [
+    {
+      "claim": "Premise correction: the branch's verified-evidence line 'DB growth never surfaced or estimated' is half-wrong. Current DB size is already a designed Status readout, and /healthz exposes watched-file count and tailer lag. What the document genuinely lacks is the derivative — events/day rate, any projection — and any volume-level total that includes WAL and backups. The defect is narrower than the branch states and different from what CC48's fix assumes.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:232",
+          "snippet": "DB size, schema_rev, pricing table staleness"
+        },
+        {
+          "path_line": "DESIGN.md:232",
+          "snippet": "tailer lag, watched-file count"
+        },
+        {
+          "path_line": "DESIGN.md:210",
+          "snippet": "tailer: {watched, lagMs}"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The backpressure valve is denominated in the wrong unit: the only ingest bound is 10k EVENTS, while every stated cap upstream is bytes per FIELD or bytes per REQUEST (text ≤32,000, args ≤16,000, results ≤32,000, batch ≤4MB). No per-event payload total and no queue byte bound exist anywhere in the document. Arithmetic on the stated caps: one event may legally carry ~80KB of capped fields (one field per enumerated class — and the caps are per-class, so nothing forbids more), putting admissible queue residency on the order of 10k × 80KB ≈ 800MB inside the single Bun process before the 503 fires. The §13 throughput test pins count ('≥2,000 events/s'), never bytes — at capped sizes that same count is ~160MB/s, a regime no stated fixture witnesses. Memory under the design's own caps is unbounded in the unit that exhausts it.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "Backpressure: if queue >10k events, ingest returns 503 with `Retry-After: 1`"
+        },
+        {
+          "path_line": "DESIGN.md:156",
+          "snippet": "one serialized writer queue in the server process"
+        },
+        {
+          "path_line": "DESIGN.md:271",
+          "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB"
+        },
+        {
+          "path_line": "DESIGN.md:296",
+          "snippet": "Ingest sustained ≥2,000 events/s on dev hardware [test, fixture replay]."
+        },
+        {
+          "path_line": "DESIGN.md:46",
+          "snippet": "One container, one process, one DB."
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "SSE resume is an unbounded-replay endpoint: the stream id is the events rowid and the server 'supports Last-Event-ID and ?since=<rowid> resume' — against a retention-off table, a single GET with since=0 (or any stale Last-Event-ID) demands replay of the entire all-time event history. No replay depth bound, no page rule, no snapshot-redirect is stated, in contrast to the REST timeline which explicitly pages with limit/before_id. The '≤16 concurrent clients' figure is annotated '(local reality)' — an assumption, with no stated mechanism refusing client 17 — and under a §13 header that says 'enforced by tests where marked', neither the SSE line nor the tailer line carries a [test] marker. G6 explicitly invites agents and scripts to curl every endpoint. The branch's '1,000-row client cap' evidence bounds the browser's render buffer, not the server's replay work.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:200",
+          "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"
+        },
+        {
+          "path_line": "DESIGN.md:153",
+          "snippet": "Retention: none by default (history is the product)"
+        },
+        {
+          "path_line": "DESIGN.md:205",
+          "snippet": "GET  /api/sessions/:id/events?kinds=&limit=&before_id=   (paged timeline)"
+        },
+        {
+          "path_line": "DESIGN.md:297",
+          "snippet": "SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit."
+        },
+        {
+          "path_line": "DESIGN.md:292",
+          "snippet": "## 13. Performance budgets (local scale, enforced by tests where marked)"
+        },
+        {
+          "path_line": "DESIGN.md:17",
+          "snippet": "every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts (curl-able)"
+        },
+        {
+          "path_line": "DESIGN.md:282",
+          "snippet": "UI caps live buffer at 1,000 rows (older virtualized out / fetched on scroll)"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The tailer's 30-day window is an admission rule, not a lifecycle: 'only files with mtime within ARGUS_TAIL_WINDOW_DAYS (default 30) are watched' states what enters the watch set and nothing about leaving it. Under restart: unless-stopped (months of uptime), either reading fails: no eviction → the watched set grows monotonically, and usePolling at interval 400 makes poll work O(watched) every 400ms; eviction by mtime → nothing states what re-detects a write to an unwatched aged-out file (a resumed old session). The one budget line governing this loop ('Tailer poll cycle ≤400ms nominal') carries no [test] marker under the 'enforced by tests where marked' header — watched-file count is surfaced on Status and /healthz but never bounded or budgeted. And the discovery scan that APPLIES the mtime filter must traverse host trees (/host/claude/projects/**) that accumulate files forever and are mounted read-only — Argus's prune authority is its own DB ('delete events older than N days'), never the host tree, so the growth driver of discovery work is structurally outside every knob the design offers.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:72",
+          "snippet": "only files with mtime within `ARGUS_TAIL_WINDOW_DAYS` (default 30) are watched"
+        },
+        {
+          "path_line": "DESIGN.md:72",
+          "snippet": "chokidar with `usePolling: true, interval: 400, binaryInterval: 1200`"
+        },
+        {
+          "path_line": "DESIGN.md:71",
+          "snippet": "Watch roots (env-configured, RO mounts): `/host/claude/projects/**\\*.jsonl`"
+        },
+        {
+          "path_line": "DESIGN.md:247",
+          "snippet": "`restart: unless-stopped`"
+        },
+        {
+          "path_line": "DESIGN.md:247",
+          "snippet": "volumes: `argus-data:/data`, `${ARGUS_CLAUDE_DIR}:/host/claude:ro`"
+        },
+        {
+          "path_line": "DESIGN.md:299",
+          "snippet": "Tailer poll cycle ≤400ms nominal; lag surfaced at /healthz (`tailer.lagMs`)."
+        },
+        {
+          "path_line": "DESIGN.md:153",
+          "snippet": "delete events older than N days but keep session rollup rows forever"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "Reader-side work per line is unbounded: the tailer reads appended deltas from the stored byte offset and must parse every VALID line in full — and the CC line union includes attachment and file-history-snapshot classes, i.e., lines that embed file bodies of arbitrary size. The 11.3 caps are storage-side ('prompts, tool args/results stored with byte caps') and the envelope's blanket 'byte-capped per 11.3' governs what lands in payload, not what must first be read and JSON-parsed; skipping is defined only for MALFORMED lines. No reader-side maximum line length exists anywhere, and this parse work executes in the one process shared with ingest and SSE (K7's own words). Storage caps do not bound work; the design conflates the two.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:73",
+          "snippet": "on change, read from stored byte offset"
+        },
+        {
+          "path_line": "DESIGN.md:73",
+          "snippet": "Malformed/partial trailing lines are skipped silently and counted (`parser_malformed_lines`), never fatal"
+        },
+        {
+          "path_line": "DESIGN.md:74",
+          "snippet": "user/assistant/attachment/ai-title/mode/permission-mode/queue-operation/file-history-snapshot/…"
+        },
+        {
+          "path_line": "DESIGN.md:271",
+          "snippet": "prompts, tool args/results stored with byte caps"
+        },
+        {
+          "path_line": "DESIGN.md:98",
+          "snippet": "\"payload\": { \"raw, source-shaped JSON (byte-capped per 11.3)\" },"
+        },
+        {
+          "path_line": "DESIGN.md:317",
+          "snippet": "Single-container design means tailer + ingest + SSE share one process"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "'Except disk' undercounts disk: 12.7's daily VACUUM INTO with keep-7 parks up to seven full compacted copies of the unbounded DB inside the same argus-data volume — up to ~8x any DB-file readout — and the daily job is itself a full-DB copy whose work grows without bound as history accumulates, with no §13 budget line. Prune's stated scope is one table: 'delete events older than N days but keep session rollup rows forever' — the §5.3 side index table, tail_state (one row per path ever seen), agents, and tasks appear in no deletion sentence, and pruned events persist inside backups for up to 7 days. The Status readout list (ingest health, DB size, schema_rev, pricing staleness, install state) contains no backup age or success item, although the backup is the entirety of 12.7's recovery mechanism.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:285",
+          "snippet": "WAL + daily `VACUUM INTO /data/backup/argus-<date>.db` (keep 7)"
+        },
+        {
+          "path_line": "DESIGN.md:247",
+          "snippet": "volumes: `argus-data:/data`"
+        },
+        {
+          "path_line": "DESIGN.md:153",
+          "snippet": "delete events older than N days but keep session rollup rows forever"
+        },
+        {
+          "path_line": "DESIGN.md:161",
+          "snippet": "via UPSERT on those keys held in a side index table"
+        },
+        {
+          "path_line": "DESIGN.md:148",
+          "snippet": "tail_state(path TEXT PRIMARY KEY, byte_offset INT, size INT, mtime INT, head_sha TEXT);"
+        },
+        {
+          "path_line": "DESIGN.md:141",
+          "snippet": "agents(  agent_id TEXT, session_id TEXT, type TEXT, name TEXT, parent_agent_id TEXT,"
+        },
+        {
+          "path_line": "DESIGN.md:144",
+          "snippet": "tasks(   session_id TEXT, task_id TEXT, subject TEXT, status TEXT, updated_at TEXT,"
+        },
+        {
+          "path_line": "DESIGN.md:232",
+          "snippet": "DB size, schema_rev, pricing table staleness"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The deliberately unbounded axis has no designed terminal state: §12's header promises a mechanism for 'each' failure mode, yet no disk-exhaustion entry exists — insert-failure semantics, ingest's response at volume-full, and the fact that VACUUM INTO fails FIRST (it needs roughly a DB-size of free space in the very volume that is filling) are all unwritten. The design's only scale warrant is a single tested point — 1M rows — which §6.3 explicitly leans on, and the retention-off default guarantees that point is eventually exceeded: a tested point on an axis designed to grow past it is not a bound. And the limit case lands on the observed: this is a declared single-host system, so the volume that grows without bound shares the physical disk with the agents' own data dirs — at exhaustion, G3's 'Observability can never harm the observed' fails at the layer the goal never considered.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:277",
+          "snippet": "## 12. Failure modes & recovery (each with mechanism, not hope)"
+        },
+        {
+          "path_line": "DESIGN.md:285",
+          "snippet": "WAL + daily `VACUUM INTO /data/backup/argus-<date>.db` (keep 7)"
+        },
+        {
+          "path_line": "DESIGN.md:300",
+          "snippet": "DB: events table at 1M rows must keep Fleet/Usage queries <100ms (indexes above) [test, synthetic 1M fixture]."
+        },
+        {
+          "path_line": "DESIGN.md:180",
+          "snippet": "targets in §13 make this fine at local scale"
+        },
+        {
+          "path_line": "DESIGN.md:153",
+          "snippet": "Retention: none by default (history is the product)"
+        },
+        {
+          "path_line": "DESIGN.md:21",
+          "snippet": "NOT multi-machine: single host."
+        },
+        {
+          "path_line": "DESIGN.md:14",
+          "snippet": "Observability can never harm the observed"
+        }
+      ],
+      "confidence": "low"
+    },
+    {
+      "claim": "The status machine's recurring loop has an unstated working set: evaluation runs 'on every event insert + 5s timer sweep', and nothing bounds what the sweep scans — live sessions only, or every session row ever stored. Under the no-retention default the sessions table grows forever, and even after a prune the design keeps rollup rows forever by intent — so on either prune posture, an unscoped sweep is periodic work that grows with total history.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:168",
+          "snippet": "Evaluated on every event insert + 5s timer sweep."
+        },
+        {
+          "path_line": "DESIGN.md:153",
+          "snippet": "delete events older than N days but keep session rollup rows forever"
+        }
+      ],
+      "confidence": "low"
+    }
+  ],
+  "assumptions": [],
+  "refutations": [
+    "CC48: verdict phrase 'Bounded-by-design except disk (deliberate)' — The dichotomy fails in both directions. WORK side: at least four pathways have no stated bound — (a) SSE resume replay depth over a no-retention table (DESIGN.md:200 + 153); (b) writer-queue memory, where the 10k valve counts events while every cap counts bytes and no per-event total or queue byte bound exists (156, 271); (c) the tailer watch-set lifecycle and a discovery scan over read-only host trees that no Argus knob can shrink (72, 71, 247); (d) reader-side line size for blob-bearing line classes (74, 73). Plus one scheduled job whose cost grows monotonically forever — the daily full-DB VACUUM INTO — absent from §13's budget list entirely. DISK side: 'except disk' undercounts disk by the keep-7 multiplier living in the same volume (285, 247). A 'bounded-by-design' verdict must name the unit of each bound; this design's bounds are denominated in counts while exhaustion is denominated in bytes, rows, and files, and the verdict launders that mismatch. [cites: DESIGN.md:156; DESIGN.md:200; DESIGN.md:271; DESIGN.md:72; DESIGN.md:74; DESIGN.md:285]",
+    "CC48: 'surface DB size/events-day/projected growth on Status' — Four defects. (a) 'DB size' is already a designed Status readout — the fix re-recommends what line 232 specifies, which reveals the branch's evidence line ('never surfaced') was not checked against the text before a remedy was prescribed for it. (b) A DB-file number is the WRONG number: with keep-7 daily backups in the same argus-data volume, the real footprint can run ~8x the readout — surfacing an understated figure is worse than surfacing none, because it certifies headroom that does not exist. (c) 'events-day' has no designed producer: the meta table declares only unenumerated 'counters', so the fix silently depends on an unspecified metric pipeline it never defines. (d) Nothing in the fix surfaces backup age/success/size, although backups are 12.7's entire recovery story and the design's pattern elsewhere is to surface exactly the health signals it depends on (ingest per-path, tailer lag). [cites: DESIGN.md:232; DESIGN.md:285; DESIGN.md:247; DESIGN.md:149; DESIGN.md:232]",
+    "CC48: 'documented volume envelope' — Underivable from the document, and contrary to its own epistemics. The text contains no events/day observation, no per-event size distribution, and no byte-denominated throughput fixture — only per-field caps (271) and a row-count test point (300). Any 'documented envelope' is therefore an invented constant. The design's discipline everywhere else is that load-bearing claims become tests — zero-egress is a verify.bat smoke, block math carries a vendored parity fixture, §13's header says 'enforced by tests where marked' — and dollar figures carry provenance labels. An envelope verify.bat cannot check and no counter measures is precisely the 'hope' §12's header forswears; the only honest forms are a measured runtime figure labeled computed, or silence. [cites: DESIGN.md:271; DESIGN.md:300; DESIGN.md:270; DESIGN.md:188; DESIGN.md:292; DESIGN.md:15; DESIGN.md:277]",
+    "CC48: 'prune affordance' on Status — An affordance for an operation whose scope the design defines for one table. The prune the button would invoke is 'delete events older than N days' via the auth-gated endpoint — the §5.3 side index, tail_state, agents, tasks, and the seven backups appear in no deletion sentence, so the affordance cannot deliver the disk relief it advertises, and the content a user pruned persists inside backups for up to 7 days afterward. What the Usage 'All' chip renders post-prune is undefined, because §6.3 never names which table the daily/model/app aggregates query. And the design EXPLICITLY defers 'retention/pruning UI' to Phase 2 as D-J — a Status-page prune control pulls a deferred surface across a phase boundary the document drew on purpose, and the recommended answer does not acknowledge the boundary it crosses. [cites: DESIGN.md:153; DESIGN.md:211; DESIGN.md:161; DESIGN.md:148; DESIGN.md:285; DESIGN.md:231; DESIGN.md:180; DESIGN.md:307]",
+    "CC48: 'no auto-prune' + the parenthetical '(deliberate)' — The default itself is documented ('history is the product') and stands. What does not stand is calling the unboundedness 'deliberate' as if deliberateness completes the design: a chosen unbounded axis still owes a designed endgame, and there is none. §12 promises a mechanism for each failure mode and contains no disk-exhaustion entry; no insert-failure semantics, no ingest response at volume-full, no headroom precondition for the backup job. Worse, the failure ORDER is pathological and unexamined: VACUUM INTO needs roughly a DB-size of free space in the same volume it writes into, so the recovery mechanism is the first casualty of the exhaustion it would be needed for — backups silently stop exactly when the disk pressure that threatens the DB begins, and no Status item would notice (C6). At the limit on a declared single host, the observer's growth consumes the disk the observed agents run on, inverting G3. 'Deliberate' without a terminal mechanism is the design's own definition of hope. [cites: DESIGN.md:153; DESIGN.md:277; DESIGN.md:285; DESIGN.md:21; DESIGN.md:14]",
+    "Branch B11's verified-evidence framing — The evidence inventory that produced 'bounded-by-design' measures the wrong things. '1,000-row client cap' is a browser render-buffer bound presented as a system bound — the same §12.4 sentence is about the UI, while the server behind it will replay unbounded history to any resuming SSE client. '10k queue bound' is a count bound presented as a resource bound — queue BYTES are uncapped under the design's own field caps. And 'DB growth never surfaced or estimated' is textually false in its first half: DB size is a designed readout; only rate/projection is missing. Two unit errors plus one unchecked absence is how a 'bounded' verdict survives contact with this text; each bound must be audited in the unit of the resource it claims to protect before this branch can close. [cites: DESIGN.md:282; DESIGN.md:200; DESIGN.md:156; DESIGN.md:271; DESIGN.md:232]"
+  ],
+  "follow_up_questions": [],
+  "open_unknowns": [
+    "[UNRESOLVED] Non-JSONL artifact inventory: the watch globs name *.jsonl plus three specific JSON classes; whether the installed CC also spills large tool results or attachments into separate overflow files under projects/** — which the tailer would either silently miss (depth loss) or be obliged to read whole (unbounded work) — is established nowhere, and the document never claims its glob list is a complete inventory of the mounted data dirs. Requires a host-directory listing entered as evidence. [cites: DESIGN.md:71; DESIGN.md:74]",
+    "[UNRESOLVED] Watch-set lifecycle: is the 30-day mtime rule a one-time admission filter or a continuously enforced invariant? If files are never evicted, the watched set and the 400ms poll cost grow monotonically across months of unless-stopped uptime; if files are evicted on mtime age-out, what re-detects a write to an unwatched file (a resumed old session)? The text supports neither reading. [cites: DESIGN.md:72; DESIGN.md:247; DESIGN.md:299]",
+    "[UNRESOLVED] Cap-class coverage and per-event total: do the 11.3 caps — enumerated for 'prompts, tool args/results' — govern file-history-snapshot and attachment payload bodies on the tail path, given the envelope asserts blanket capping 'per 11.3'? And is there any per-event TOTAL cap, since per-class field caps with no field-count bound leave N × 32,000 admissible? If the enumeration is exhaustive, the largest payload classes in CC transcripts are stored uncapped; if the blanket reading holds, storage is fine but reader-side work remains unbounded (C5). [cites: DESIGN.md:271; DESIGN.md:98; DESIGN.md:74]",
+    "[UNRESOLVED] SSE resume contract: what does the server stream for ?since=0 or a months-old Last-Event-ID against a multi-year no-retention table — full replay, a bounded page with a documented truncation signal, or a redirect to /api/snapshot? Is the 16-client figure enforced (connection refusal) or assumed? Both lines are also unmarked by the document's own [test] convention, so neither budget currently has an enforcement story. [cites: DESIGN.md:200; DESIGN.md:297; DESIGN.md:292]",
+    "[UNRESOLVED] Queue byte accounting and fixture shape: does any byte-denominated bound exist on the writer queue or on a single event's total payload, and what event-size distribution does the 2k events/s replay fixture use? A count-only fixture of small events cannot witness the ~160MB/s regime the stated caps admit at the same event rate. [cites: DESIGN.md:156; DESIGN.md:296; DESIGN.md:271]",
+    "[UNRESOLVED] Sweep working set: does the 5s status sweep scan a bounded live/recent set or every session row ever stored? Sessions accumulate forever under the default, and rollup rows are kept forever even after prune, so an unscoped sweep makes periodic work O(total history). [cites: DESIGN.md:168; DESIGN.md:153]",
+    "[UNRESOLVED] Backup job semantics at scale: the daily VACUUM INTO's duration and IO against a multi-GB DB in the same volume as live WAL writes (one process, single writer queue); whether a free-space precondition is checked; rotation ordering (is the oldest of 7 deleted before or only after a successful new copy); and whether backup age/success is surfaced anywhere. All absent from §12, §13, and the Status readout list. [cites: DESIGN.md:285; DESIGN.md:156; DESIGN.md:232]"
+  ]
+}

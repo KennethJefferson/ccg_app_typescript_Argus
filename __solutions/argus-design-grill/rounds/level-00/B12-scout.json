@@ -1,0 +1,178 @@
+{
+  "persona": "scout",
+  "question_id": "B12",
+  "answer": "The text specifies a real reversibility SKELETON and is evidence-silent on exactly the three at-issue properties — so 'safe and reversible' is asserted by pipeline, never closed by mechanism. WHAT THE TEXT SPECIFIES — (a) the CC installer pipeline is exact and four-step (61): timestamped backup to `settings.json.argus-bak-<ts>`; idempotent merge that removes prior argus entries by marker (`argus-cc-shim` or 'the argus URL') then appends fresh; unified diff with the write gated on `--yes` or interactive Y; fully-quoted embedded paths; plus one sentence of uninstall spec: 'Uninstaller reverses by the same markers.'; (b) the ops layer doubles the contract: paired install/uninstall .bats exist for BOTH integrations under the umbrella 'host-side node; backup + diff + confirm', they are 'USER actions; nothing in start.bat touches agent configs' (259), and the batch house convention adds errorlevel gates and choice-for-destructive (250); (c) architecture confines config writes to those installers: the zero-config baseline reads agent dirs through read-only mounts (13), compose mounts are `:ro` (247), and the non-goal bans wrapping ('Argus never spawns, wraps, steers, or blocks agents', 20); (d) the merge composes with existing entries (orca coexistence, 58) and writes ONLY version-supported events via a `claude --version`-keyed allowlist with conservative fallback 14 (57; K1 311); (e) mode selection IS specified — but as AUTOMATIC substitution: 'If the installed CC supports `{\"type\":\"http\"}` hooks (probe at install by version), the installer uses ... instead' (58); (f) failure semantics are complete for the SHIM: swallow ALL errors, `process.exit(0)` unconditionally, 1500ms abort, async:true so CC does not wait, never logs/writes (59), instantiating G3 (14), covered by 12.1 (279) and a [test]-marked budget (294); (g) quoting class closed three ways (61, 287, 247); (h) install state is observable (Status view 'install state of integrations (detected via meta + last-seen)', 232; meta 'install ids', 149). WHAT THE TEXT OMITS — the question's trio plus three more: (1) CONCURRENCY WITH A RUNNING CC: no liveness gate, lock, refusal, or `--force` exists anywhere — the document's only installer flag is `--yes` (61); the primitive an installer would need is specified (sessions/<pid>.json registry: 'presence + `updatedAt` freshness = alive', 78) but is wired only to the §6 status machine (171), never to install; concurrent settings.json writers are never discussed (73's wholesale-rewrite note covers only the sessions registry); (2) MERGE ATOMICITY: the write step is specified only as a GATE ('writes only on `--yes` or interactive Y confirm'), never as a mechanism — no temp-file/rename/fsync/partial-write language exists in the document, and §12's failure inventory has no installer-interrupted class (12.7 is DB-only, 285; 12.9 is quoting-only, 287); (3) NATIVE HTTP-HOOK FAILURE SEMANTICS: the http entry carries only type+url — no timeout/async analog to the command entry's `\"async\":true,\"timeout\":5` (58); 12.1's collector-down mechanism names only 'CC shim/extension' (279) while collector-down is a DESIGNED state (stop.bat, 252; integrations optional, 13); G3's fire-and-forget/always-exit-0 (14) is instantiated for shim (59) and extension (66) but never for native http, and the install-time probe is by VERSION, which establishes support, not failure behavior; (4) REVERSAL END-STATE: 'reverses by the same markers' is the entire uninstall spec — no restored-state definition, no consumer for the backups install creates, no retention (contrast the DB backup's explicit 'keep 7', 285), no absent/malformed-settings behavior; (5) PI INSTALLER MECHANICS: §3.2's own text is one verb ('copying to', 64); markers/overwrite/no-op rules and uninstall-pi-extension.bat's behavior appear nowhere, and reversal-while-running is unstated for an in-process extension with an in-memory queue (66) and a TUI status glyph (68); (6) TESTS: verify.bat's declared suite (260) and §13's [test] markers (294 …) contain no install/uninstall roundtrip. AGAINST CC48'S PLANKS — exactly one is in the text: uninstall-by-marker (61). 'Atomic write', 'refuse-if-running unless --force', and 'install-roundtrip test' have zero textual basis (greps for force/atomic/rename/lock/restore: no installer-relevant hits), and 'shim default, http opt-in' INVERTS line 58, which makes http automatic on probe success. Anchor nuance: the premise cites 58, 60 for the trio, but 60 is the Identity bullet; the pipeline is 61 and the umbrella 259. NET: the premise's specified-list verifies verbatim; the three at-issue properties are genuine textual omissions; CC48's recommended answer is three parts new normative content, one part text, one part inversion of text.",
+  "claims": [
+    {
+      "claim": "The CC installer's safety/reversibility pipeline is specified as exactly four numbered steps plus a single-sentence uninstall rule: timestamped backup, idempotent marker-based remove-then-append merge with both marker classes named, a unified-diff confirm gate (`--yes` or interactive Y) as the only write condition, fully-quoted embedded paths, and marker-based reversal — this verifies the question premise's specified-list verbatim.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "(1) backs up `settings.json` to `settings.json.argus-bak-<ts>`" },
+        { "path_line": "DESIGN.md:61", "snippet": "(2) idempotent merge — removes any prior argus entries (matched by marker string `argus-cc-shim` or the argus URL) then appends fresh ones" },
+        { "path_line": "DESIGN.md:61", "snippet": "(3) prints a unified diff and writes only on `--yes` or interactive Y confirm" },
+        { "path_line": "DESIGN.md:61", "snippet": "(4) paths embedded fully quoted (the unquoted-hook-path incident class is known on this machine)" },
+        { "path_line": "DESIGN.md:61", "snippet": "Uninstaller reverses by the same markers." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Reversibility tooling exists in pairs and under a declared umbrella contract: dedicated uninstall batch files ship for BOTH integrations, the four are grouped as '§3.1/§3.2 installers (host-side node; backup + diff + confirm)', they are explicitly user actions with start.bat barred from touching agent configs, and the batch house convention adds errorlevel gates and choice-for-destructive.",
+      "evidence": [
+        { "path_line": "DESIGN.md:259", "snippet": "`install-cc-hooks.bat` / `uninstall-cc-hooks.bat`, `install-pi-extension.bat` / `uninstall-pi-extension.bat` — §3.1/§3.2 installers (host-side node; backup + diff + confirm)" },
+        { "path_line": "DESIGN.md:259", "snippet": "These are USER actions; nothing in start.bat touches agent configs." },
+        { "path_line": "DESIGN.md:250", "snippet": "house convention: @echo off, setlocal, pushd \"%~dp0\", numbered steps, errorlevel gates, escaped parens, choice for destructive" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Installer blast radius is architecturally confined by stated design: the zero-config baseline requires NO changes to any agent config and reads agent dirs through read-only mounts, the compose volumes are declared `:ro`, push integrations are 'optional upgrades installed by the user', and the non-goals ban wrapping — so the host-side installers are the only specified writers of agent config in the entire system.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "with NO changes to any agent config, the deck shows history + liveness by reading agent data dirs through read-only mounts. Push integrations (CC hooks, PI extension) are optional upgrades installed by the user via shipped installers." },
+        { "path_line": "DESIGN.md:247", "snippet": "volumes: `argus-data:/data`, `${ARGUS_CLAUDE_DIR}:/host/claude:ro`, `${ARGUS_PI_DIR}:/host/pi:ro`" },
+        { "path_line": "DESIGN.md:20", "snippet": "NOT an orchestrator: Argus never spawns, wraps, steers, or blocks agents (the omnara postmortem rule: observe, don't wrap)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Merge coexistence and conservatism are specified: entries compose with existing hooks arrays (orca's hooks named as the precedent), and the installer writes ONLY events the installed binary supports via a `claude --version`-keyed known-event allowlist with a conservative fallback of the 14 verified events — K1 restates the conservative posture as an accepted risk.",
+      "evidence": [
+        { "path_line": "DESIGN.md:58", "snippet": "an entry in `~\\.claude\\settings.json` `hooks` arrays (composing with existing entries — orca's hooks already coexist this way)" },
+        { "path_line": "DESIGN.md:57", "snippet": "Installer writes ONLY events the installed binary supports (known-event allowlist keyed by `claude --version`, conservative fallback = the 14)" },
+        { "path_line": "DESIGN.md:311", "snippet": "K1: Hook-event coverage is version-dependent (14 today; doc shows 29 on newer builds) — installer is conservative" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hook-mode selection IS specified, but as automatic substitution, not opt-in: the default written entry is the command/shim form, and when an install-time VERSION probe says the installed CC supports `{\"type\":\"http\"}`, the installer 'uses ... instead' — the text contains no flag, prompt, or user choice governing the mode, and the probe is for support, not behavior.",
+      "evidence": [
+        { "path_line": "DESIGN.md:58", "snippet": "`{\"type\":\"command\",\"command\":\"\\\"<abs path>\\\\argus-cc-shim.mjs\\\"\",\"async\":true,\"timeout\":5}` run via node" },
+        { "path_line": "DESIGN.md:58", "snippet": "If the installed CC supports `{\"type\":\"http\"}` hooks (probe at install by version), the installer uses `{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}` instead (zero spawn cost)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Failure semantics are COMPLETE for the shim path and only that path: the shim contract specifies swallow-all-errors, unconditional exit(0), a 1500ms abort, async:true so CC does not wait, and no logging/file writes — instantiating G3's fire-and-forget/always-exit-0 guarantee; 12.1 covers it as a failure mode and §13 marks a measured wall-time budget test in verify.bat.",
+      "evidence": [
+        { "path_line": "DESIGN.md:59", "snippet": "read stdin fully → wrap as envelope → `fetch POST http://127.0.0.1:27487/api/ingest/cc` with `AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally" },
+        { "path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin." },
+        { "path_line": "DESIGN.md:14", "snippet": "G3: Observability can never harm the observed: emitters are fire-and-forget, always-exit-0, byte-capped" },
+        { "path_line": "DESIGN.md:279", "snippet": "12.1 Collector down: CC shim/extension swallow errors instantly (≤2s aborts), agents unaffected" },
+        { "path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The premise's '12.9 quoted paths' verifies and is closed in three stated ways: installer-written hook commands fully quoted, compose mounts quoted forward-slash (the machine's real path contains a space), and the shim taking no argv at all — stdin only — 'precisely to avoid argv quoting bugs'.",
+      "evidence": [
+        { "path_line": "DESIGN.md:287", "snippet": "12.9 Windows path/quoting class: installer-written hook commands are fully quoted; compose mounts use quoted forward-slash paths; the shim takes no argv (stdin only) precisely to avoid argv quoting bugs." },
+        { "path_line": "DESIGN.md:247", "snippet": "`.env` ships with this machine's values (`C:/Users/Tony Baloney/.claude`, `C:/Users/Tony Baloney/.pi/agent`) — forward slashes, quoted (space in path)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Install-state visibility is specified: the Status view surfaces 'install state of integrations (detected via meta + last-seen)' with links to install docs, and the meta table reserves 'install ids' — so the system can show whether integrations are present, though this is detection, not verification of config correctness.",
+      "evidence": [
+        { "path_line": "DESIGN.md:232", "snippet": "install state of integrations (detected via meta + last-seen), links to install docs" },
+        { "path_line": "DESIGN.md:149", "snippet": "meta(key TEXT PRIMARY KEY, value TEXT);    -- schema_rev, install ids, counters" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "OMISSION 1 — concurrency with a running CC is wholly unaddressed: no liveness check, lock, refusal, or `--force` appears anywhere in the document (the only installer flag in evidence is `--yes`); the exact primitive an installer would need — the sessions/<pid>.json registry with updatedAt freshness — IS specified, but only as a status-machine input, never connected to install; and no text discusses what happens if CC starts or writes settings.json during the diff-confirm-write sequence.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "writes only on `--yes` or interactive Y confirm" },
+        { "path_line": "DESIGN.md:78", "snippet": "CC: `~\\.claude\\sessions\\<pid>.json` registry (poll 2s): presence + `updatedAt` freshness = alive." },
+        { "path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s)" },
+        { "path_line": "DESIGN.md:73", "snippet": "CC rewrites `sessions/<pid>.json` wholesale" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "OMISSION 2 — merge atomicity, and in fact the entire write MECHANISM, is unstated: step (3) specifies only the write's precondition (the confirm gate), no sentence describes how settings.json is written (no temp-file, rename, fsync, or partial-write language exists anywhere in the document), and §12's failure inventory contains no installer-interrupted or settings-corruption class — 12.7 covers DB corruption only and 12.9 covers quoting only.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "(3) prints a unified diff and writes only on `--yes` or interactive Y confirm" },
+        { "path_line": "DESIGN.md:285", "snippet": "12.7 DB corruption/loss: WAL + daily `VACUUM INTO /data/backup/argus-<date>.db` (keep 7)" },
+        { "path_line": "DESIGN.md:287", "snippet": "12.9 Windows path/quoting class: installer-written hook commands are fully quoted" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "OMISSION 3 — native http-hook failure semantics have no coverage: the http entry as written carries only type and url (no timeout or async analog to the command entry's `\"async\":true,\"timeout\":5`), 12.1's collector-down mechanism names only 'CC shim/extension', and collector-down is a DESIGNED state (stop.bat exists; integrations are optional upgrades) — so G3's fire-and-forget guarantee, instantiated in detail for shim and extension, is never established for the mode the installer auto-prefers when the probe succeeds.",
+      "evidence": [
+        { "path_line": "DESIGN.md:58", "snippet": "the installer uses `{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}` instead (zero spawn cost)" },
+        { "path_line": "DESIGN.md:279", "snippet": "12.1 Collector down: CC shim/extension swallow errors instantly (≤2s aborts), agents unaffected" },
+        { "path_line": "DESIGN.md:252", "snippet": "`stop.bat` — `docker compose down` (volumes kept)." },
+        { "path_line": "DESIGN.md:66", "snippet": "fire-and-forget with 2s abort; on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick" },
+        { "path_line": "DESIGN.md:14", "snippet": "emitters are fire-and-forget, always-exit-0, byte-capped" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "OMISSION 4 — reversal end-state and the backup's lifecycle are unstated: 'Uninstaller reverses by the same markers' is the complete uninstall specification; no text defines what restored means (byte-identical? emptied containers removed?), nothing ever consumes or restores the `settings.json.argus-bak-<ts>` backups, no retention policy exists for them (contrast the DB backup's explicit 'keep 7'), and behavior on a missing or malformed settings.json is never specified.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "Uninstaller reverses by the same markers." },
+        { "path_line": "DESIGN.md:61", "snippet": "(1) backs up `settings.json` to `settings.json.argus-bak-<ts>`" },
+        { "path_line": "DESIGN.md:285", "snippet": "WAL + daily `VACUUM INTO /data/backup/argus-<date>.db` (keep 7)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "OMISSION 5 — the PI installer's safety mechanics exist only via the §10.2 umbrella: §3.2's own text specifies one verb ('copying to'); no marker, overwrite, no-op, or backup rule is stated for the PI side specifically, uninstall-pi-extension.bat's behavior is never described, and reversal-while-running is unstated even though the extension is specified as in-process with an in-memory queue and a TUI status glyph — file deletion's effect on a live session is not in the text.",
+      "evidence": [
+        { "path_line": "DESIGN.md:64", "snippet": "installed by `install-pi-extension.bat` copying to `~\\.pi\\agent\\extensions\\argus-pi.ts` (global → covers every project)" },
+        { "path_line": "DESIGN.md:259", "snippet": "§3.1/§3.2 installers (host-side node; backup + diff + confirm)" },
+        { "path_line": "DESIGN.md:66", "snippet": "Delivery: in-memory queue, batch ≤50 events or 500ms" },
+        { "path_line": "DESIGN.md:68", "snippet": "`ctx.ui.setStatus(\"argus\", \"◉ argus\")` when connected; cleared when unreachable" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "OMISSION 6 — no installer test exists in the declared test surface: verify.bat's suite is 'unit + ccusage parity fixture + a headless smoke' asserting /api/snapshot shape, and §13's [test]-marked budgets cover shim wall time, ingest rate, UI paint, and DB queries — no install/uninstall roundtrip, idempotence, or settings-merge test is specified anywhere.",
+      "evidence": [
+        { "path_line": "DESIGN.md:260", "snippet": "`verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)." },
+        { "path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "UNDERSPECIFICATION — the marker term 'the argus URL' is never defined while its referent is configurable: the http entry embeds the default port 27487, ARGUS_PORT is an env-configurable value, and the text does not say whether the marker match is an exact string or a predicate — so marker-based removal's completeness under a non-default port, or across shim↔http reinstalls, is not determinable from the text.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "matched by marker string `argus-cc-shim` or the argus URL" },
+        { "path_line": "DESIGN.md:58", "snippet": "`{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}`" },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_PORT` (27487)" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "The §10.2 umbrella 'backup + diff + confirm' (DESIGN.md:259) is read as binding all four installer batch files including the PI pair; §3.2's own text (DESIGN.md:64) specifies only the copy step, so PI-side backup/diff/confirm exists in the document solely via that umbrella phrase.",
+    "Absence claims rest on case-insensitive greps over the snapshot for force/atomic/rename/temp/lock/restore/refuse/concurren/running: no installer-relevant hits ('--force' zero occurrences; 'concurrent' appears only for SSE clients at DESIGN.md:297; 'restore' never in an installer context).",
+    "The question's anchors 'DESIGN.md:58, 60' are mapped to 58 (mechanism + http substitution) and 61 (installer pipeline); line 60 is the Identity bullet (hook stdin fields) and carries no installer-safety content.",
+    "The subject is a pre-code design document; 'safe and reversible' is assessed as specification coverage only — no installer code exists in evidence to test, and CC's actual runtime behavior (settings rewrite-on-exit, http-hook failure handling) is outside the document."
+  ],
+  "refutations": [
+    "CC48's 'shim default, http opt-in' INVERTS the text rather than mapping it: DESIGN.md:58 specifies automatic substitution — 'If the installed CC supports `{\"type\":\"http\"}` hooks (probe at install by version), the installer uses ... instead (zero spawn cost)' — with no flag, prompt, or user choice anywhere; as a description of the document this plank is false, and as a recommendation it is a design CHANGE that should be labeled as such.",
+    "CC48's 'atomic write + refuse-if-running unless --force' has zero textual basis: the document's only installer flag is `--yes` (DESIGN.md:61), '--force' never occurs, and no atomicity/lock/liveness-gate language exists — the liveness registry (DESIGN.md:78) is wired only to the §6 status machine (DESIGN.md:171). Both planks are new normative content; presenting them as the mapped answer overstates what the text specifies.",
+    "CC48's 'install-roundtrip test' is likewise absent from the text: verify.bat's declared suite (DESIGN.md:260) contains unit + ccusage parity + a headless API smoke, and the only installer-adjacent [test] marker is the shim wall-time budget (DESIGN.md:294) — which tests the shim's speed, not the installer's merge, idempotence, or reversal.",
+    "The question premise's anchor 'DESIGN.md:58, 60' is imprecise: line 60 is the Identity bullet (hook stdin field inventory) and contains nothing about installer safety; the at-issue concurrency and atomicity attach to the write pipeline at line 61 and the umbrella contract at line 259, while line 58 correctly anchors only the http-substitution leg of the trio.",
+    "The premise's 'merge atomicity ... at issue' UNDERSTATES the gap: the text omits not merely the atomicity property but any write mechanism at all — step (3) of DESIGN.md:61 states only when the write happens (the confirm gate), never how, and §12 (DESIGN.md:277–288) has no installer-failure class — so the open question is the whole write path, with atomicity as one unstated property of it."
+  ],
+  "follow_up_questions": [
+    "Should install.mjs gate on CC liveness using the registry the design already specifies (DESIGN.md:78) — and if so, what is the behavior when CC is running: refuse, warn-and-proceed, or an explicit override flag alongside the existing `--yes` (DESIGN.md:61)?",
+    "What is the intended write mechanism for settings.json — in-place write or same-directory temp + rename — and what state results if install.mjs is killed between backup and write? Should §12 gain a 12.11 'installer interrupted' class?",
+    "For native http mode: what does the installed CC binary actually do per-event when 127.0.0.1:27487 refuses connections (argus stopped via stop.bat, DESIGN.md:252) — and is G3 (DESIGN.md:14) intended to bind native-http mode even though 12.1 (DESIGN.md:279) names only shim/extension?",
+    "Is 'the argus URL' marker (DESIGN.md:61) an exact default-port string or a port-agnostic predicate, given ARGUS_PORT is configurable (DESIGN.md:263) — and does every install/uninstall run match BOTH marker classes so shim↔http mode switches cannot strand stale entries?",
+    "What exactly does uninstall-pi-extension.bat do (DESIGN.md:259) — delete `argus-pi.ts`, restore a backup, or both — and what should both PI installer and uninstaller tell the user about already-running sessions, given the extension is in-process (DESIGN.md:66)?",
+    "What is the post-uninstall acceptance criterion for the CC side — deep-equality with the pre-install file, and removal of any containers argus itself created — and should verify.bat (DESIGN.md:260) gain an install/uninstall roundtrip fixture to assert it?",
+    "Do the `settings.json.argus-bak-<ts>` backups (DESIGN.md:61) have any consumer — a documented restore command or a retention cap mirroring the DB backup's 'keep 7' (DESIGN.md:285) — or do they accumulate indefinitely?"
+  ],
+  "open_unknowns": [
+    "Installer behavior on a missing, malformed, or comment-bearing settings.json — no abort/create/repair semantics are stated anywhere (DESIGN.md:61 assumes a parseable file).",
+    "Whether a running CC process rewrites settings.json from memory (on exit or on internal state changes), which would determine if install-while-running is merely racy or guaranteed-reverted — the document states wholesale rewrite only for `sessions/<pid>.json` (DESIGN.md:73) and is silent on settings.json writers.",
+    "The runtime failure behavior of native `{\"type\":\"http\"}` hooks on connection-refused or hanging POSTs (block? retry? user-visible error?) — not derivable from the version probe (DESIGN.md:58) and absent from §12 (DESIGN.md:277–288).",
+    "The write mechanism install.mjs uses for settings.json (atomic or not) — the text specifies only the confirm gate (DESIGN.md:61).",
+    "PI's extension load/unload lifecycle — whether deleting or replacing `~\\.pi\\agent\\extensions\\argus-pi.ts` (DESIGN.md:64) affects sessions already running, and when an uninstall takes effect.",
+    "The precise definition of 'the argus URL' marker (DESIGN.md:61) and its robustness under a non-default ARGUS_PORT (DESIGN.md:263).",
+    "Whether CC reads hooks from any settings scope beyond `~\\.claude\\settings.json` — the only file §3.1 names (DESIGN.md:58); if other scopes exist, marker-based uninstall completeness is scoped to that one file.",
+    "What 'install ids' in the meta table (DESIGN.md:149) record and whether the Status view's install-state detection (DESIGN.md:232) can distinguish a healthy install from a broken or half-reverted one."
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "persona": "skeptic",
+  "question_id": "B4",
+  "answer": "I refute the recommended answer's core verdict that 'the loopback threat model is sound.' It is not sound as written; it is sound only against a remote/LAN attacker, and the recommended fixes (egress-smoke checklist, 403-on-mutating-endpoints, a §11.0 paragraph) leave the dominant risk untouched. Three structural problems. (1) CONFIDENTIALITY vs INTEGRITY conflation: 'read-only-by-default deck is mutating-nothing' fix (b) only protects integrity. The DB holds full prompts, tool args, and tool RESULTS by default (DESIGN.md:271), every read endpoint is auth-free by default (DESIGN.md:213), the read API is explicitly the in-harness AGENT surface by design (DESIGN.md:17), and GET /api/sessions/:id returns the full session detail (DESIGN.md:204). 'Read-only' is precisely the problem here, not the mitigation: any local process — every other agent, every MCP server, any transitively-installed npm dependency an agent executes — can GET full prompt history with zero credential. On a multi-process dev machine 'loopback' is not a trust boundary and 'user-owned' is not 'trusted'; the design's own §2 says any host process can reach 127.0.0.1:27487. The threat model's boundary statement ('loopback publish + user-owned machine') is exactly the unjustified assumption. (2) DNS-REBINDING / CSRF is not addressed. CORS 'same-origin only' (DESIGN.md:214) does not stop a browser from SENDING cross-origin requests — it only stops JS from reading the response — and DNS rebinding defeats same-origin entirely by rebinding an attacker hostname to 127.0.0.1, after which a browser tab reads full prompt content from the no-token API. Fix (b) 403s only PUT /api/pricing and POST /api/admin/prune; it adds NO Origin/Host-header validation, so the read endpoints (the confidentiality sink) remain rebinding-exposed, and any other future mutating verb is unprotected by construction. (3) The egress smoke tests the WRONG property and fix (a) entrenches it: 'all features pass' with egress blocked (DESIGN.md:270) is a positive liveness assertion — it proves Argus still WORKS offline, not that Argus CANNOT exfiltrate. Proving zero-egress requires asserting the NEGATIVE (no outbound connection attempt is ever made); a green feature checklist cannot establish a negative. Secondary: the secrets scrubber is regex-keyed on key names (DESIGN.md:273) but capture-on stores free-form prompt/result BODIES (DESIGN.md:271) where secrets are not key:value pairs (a token pasted into a prompt, a private key in a file-Read result, a bearer in a URL) — best-effort here means 'misses by default,' and the recommended answer keeps capture-on. And the entire boundary rests on one string prefix: the in-container bind is 0.0.0.0 (DESIGN.md:47), so a single edit dropping the 127.0.0.1: prefix, or the dev stack's extra Vite port (DESIGN.md:248), exposes the full-prompt DB to the LAN with token off — there is no fail-closed (refuse to start non-loopback without a token). Where I cannot refute: fix (b) genuinely improves integrity/CSRF for the two named mutating endpoints, and loopback publish is strictly better than a 0.0.0.0 default; those are real but partial.",
+  "claims": [
+    {
+      "claim": "Full prompt/tool-arg/tool-result content is captured by default, so 'read-only-by-default' protects integrity but not confidentiality — the DB is a plaintext sensitive-data store.",
+      "evidence": [
+        { "path_line": "DESIGN.md:271", "snippet": "full local capture ON by default (single-dev machine, loopback): prompts, tool args/results stored with byte caps" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "No read endpoint requires authentication by default (token is off), so confidential session content is readable with zero credential.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The read API is by design the in-harness agent surface, so every local agent is an intended reader of all stored session content — a cross-agent confidentiality sink, not an incidental exposure.",
+      "evidence": [
+        { "path_line": "DESIGN.md:17", "snippet": "every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "GET /api/sessions/:id returns full session detail, so a single unauthenticated GET exfiltrates a session's header, totals, agent tree, and (via the events endpoint) its captured content.",
+      "evidence": [
+        { "path_line": "DESIGN.md:204", "snippet": "GET  /api/sessions/:id   header + totals + agents tree + tasks" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CORS is the only browser-facing control and it is same-origin only; it does not prevent cross-origin request SUBMISSION or DNS rebinding, and no Origin/Host-header validation is specified anywhere — leaving the no-token API open to DNS-rebinding reads and CSRF.",
+      "evidence": [
+        { "path_line": "DESIGN.md:214", "snippet": "CORS: same-origin only by default (UI is served by the same process)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The mutating endpoints are gated only when the token is enabled, but the default is token-off, so PUT /api/pricing and POST /api/admin/prune are unauthenticated by default — the exact CSRF targets the recommended 403 fix tries to close, confirming the gap is real.",
+      "evidence": [
+        { "path_line": "DESIGN.md:208", "snippet": "PUT /api/pricing/:pattern (auth-gated when token enabled)" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The egress smoke's acceptance criterion is a positive liveness assertion ('all features pass'), which cannot establish the negative property (no outbound connection is ever attempted) that 'zero egress' actually requires.",
+      "evidence": [
+        { "path_line": "DESIGN.md:270", "snippet": "container runs with network egress blocked except the published port; all features pass" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The secrets scrubber matches on KEY NAMES via regex, but capture-on stores free-form prompt/result bodies where secrets are not key:value pairs, so 'best-effort' means secrets in body text persist to the DB by default.",
+      "evidence": [
+        { "path_line": "DESIGN.md:273", "snippet": "ingest scrubber masks values of keys matching `/token|secret|password|api[-_]?key|authorization/i`" },
+        { "path_line": "DESIGN.md:273", "snippet": "Best-effort, documented as such." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The in-container process binds 0.0.0.0, so the loopback boundary depends entirely on a single publish-prefix string; one edit or the dev stack's extra proxied port exposes the full-content DB to the LAN with token off, and no fail-closed (refuse non-loopback bind without a token) is specified.",
+      "evidence": [
+        { "path_line": "DESIGN.md:47", "snippet": "Server binds `0.0.0.0` inside the container (required for Docker publish)" },
+        { "path_line": "DESIGN.md:248", "snippet": "runs `bun --watch` server + Vite dev server (5173 proxied)" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Even when enabled, the shared token is accepted as a ?token= query parameter on SSE, which leaks into logs/history/Referer, and the documented remote-access pattern routes it through an SSH tunnel/tailscale where intermediaries see request lines — the 'documented exception' does not stop the leak.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "SSE accepts `?token=` because EventSource cannot set headers; documented as the one query-param exception" },
+        { "path_line": "DESIGN.md:269", "snippet": "Remote access pattern is documented as SSH tunnel / tailscale" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "G3 claims observability 'can never harm the observed' citing 'zero external network calls by default', but that guarantee is about Argus's own egress, not about confidentiality of the data Argus aggregates — the harm vector here is a local reader exfiltrating via its OWN egress, which G3 does not cover.",
+      "evidence": [
+        { "path_line": "DESIGN.md:14", "snippet": "the system makes zero LLM calls and zero external network calls by default" }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "A typical Claude Code + PI dev host runs multiple concurrent agents and MCP servers, and agents execute third-party code (npm deps, tools) that can open arbitrary local TCP connections — i.e., 'local process' is an untrusted-by-composition population, not a single trusted user.",
+    "Docker Desktop publishes the container port to the host loopback in the standard way, so '127.0.0.1:27487' is reachable by any host-local process regardless of container network isolation.",
+    "Browsers permit simple cross-origin requests to be SENT to localhost (CORS gates response reads, not request sends), and DNS-rebinding against localhost services is a live technique absent Host/Origin allow-listing.",
+    "The design contains no Origin or Host-header allow-list beyond the CORS response policy at DESIGN.md:214 (searched §8/§11; none stated)."
+  ],
+  "refutations": [
+    "REFUTE 'the loopback threat model is sound': the design's own §2 has any host process reaching 127.0.0.1:27487 and §11.3 (DESIGN.md:271) stores full prompts/results, while §8 (DESIGN.md:213) leaves all reads unauthenticated by default — so loopback is not a confidentiality boundary on a multi-process agent host; the verdict blesses an unjustified 'user-owned == trusted' assumption.",
+    "REFUTE fix (b) as sufficient: '403 unless ARGUS_TOKEN' addresses integrity/CSRF for two endpoints only and does nothing for confidentiality; the full-prompt READ surface (DESIGN.md:204, 17) stays open with zero auth in the default posture, which is the larger risk.",
+    "REFUTE fix (b) vs DNS-rebinding/CSRF specifically: it adds no Origin/Host validation, so CORS-same-origin (DESIGN.md:214) — which does not block request submission or rebinding — remains the only browser control, leaving no-token reads rebinding-exfiltrable and any non-enumerated mutating verb unprotected.",
+    "REFUTE fix (a) (explicit egress checklist): it doubles down on a positive-liveness assertion ('all features pass', DESIGN.md:270). A green feature checklist with egress blocked proves offline functionality, not the NEGATIVE that no outbound connection is attempted; the egress claim remains unfalsified by construction.",
+    "REFUTE 'keep capture-on default' as low-risk: the scrubber is key-name regex (DESIGN.md:273) but the captured bodies are free-form (DESIGN.md:271); secrets in prompt/result text are not key:value pairs and are persisted in cleartext by default — the single largest residual exposure, accepted rather than mitigated.",
+    "REFUTE the boundary's robustness: it rests on one publish-prefix string while the process binds 0.0.0.0 (DESIGN.md:47) and the dev stack opens an extra proxied port (DESIGN.md:248); with no fail-closed-on-non-loopback-without-token, a one-character misconfiguration exposes the full-content DB to the LAN unauthenticated.",
+    "REFUTE the ?token= exception as harmless when token IS enabled: query-param credentials (DESIGN.md:213) leak through logs/history/Referer and the documented tunnel/tailscale path (DESIGN.md:269); 'documented' is not 'mitigated'."
+  ],
+  "follow_up_questions": [
+    "Why is read access unauthenticated by default when the stored data is full prompts/tool-results (DESIGN.md:271) and the readers explicitly include arbitrary local agents (DESIGN.md:17)? Should at least the content-bearing endpoints (sessions/:id, /events) require the token even when mutating endpoints are open?",
+    "What prevents DNS rebinding against the no-token localhost API — is there an Origin/Host allow-list, and if not, why is CORS-same-origin (DESIGN.md:214) considered adequate?",
+    "How does the egress smoke assert the NEGATIVE (no outbound connection attempted) rather than the positive (features still pass)? Without a deny-by-default network namespace plus a connection-attempt assertion, what makes 'zero egress' falsifiable?",
+    "Given capture-on by default and a key-name-only scrubber, what is the residual-secret rate for secrets that appear in free-form prompt/result bodies, and should ARGUS_REDACT_CONTENT default to 1 (opt-in to full capture) instead?",
+    "Should the server refuse to start (fail-closed) when it detects a non-loopback publish or any LAN-reachable bind while ARGUS_TOKEN is unset, to remove the single-string dependency at DESIGN.md:47?",
+    "Should the default be reframed from 'sound loopback threat model' to 'confidentiality of stored content is NOT defended against local processes by default; enable ARGUS_TOKEN and/or ARGUS_REDACT_CONTENT for that'?"
+  ],
+  "open_unknowns": [
+    "Whether Docker Desktop's loopback publish on this Windows host is reachable by other containers or only by host processes (affects the size of the local-reader population).",
+    "Whether the server validates the Host header at all (not stated); if it echoes/accepts arbitrary Host, rebinding is trivially viable.",
+    "The actual base rate of secrets landing in free-form prompt/tool-result bodies vs structured key:value fields on this user's workloads — determines how much the regex scrubber actually catches.",
+    "Whether any browser the user runs would ever load attacker-controlled pages while the deck is up (the realistic likelihood of the rebinding/CSRF vector, as opposed to its mere possibility)."
+  ]
+}

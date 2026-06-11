@@ -1,0 +1,151 @@
+{
+  "schema": "interview-answer",
+  "persona": "scout",
+  "question_id": "B3",
+  "round": 1,
+  "question": "Is the cost engine (§7) self-contained and falsifiable?",
+  "position": "Not self-contained; partially falsifiable. The per-event pricing computation is defined in-doc (provenance split, per-cache-class rates), but the 5h-block algorithm states only the floor rule and delegates everything else to an external reference ('ccusage's published semantics') that is never versioned anywhere in the document; the model_pricing 'pattern' key has no matching algorithm and no unknown-model fallback; and burn rate / projected / resets_at are promised at two places with no computation defined. Falsifiability exists for exactly one surface — block totals via the CI-wired $0.01 parity fixture — and that oracle is itself unpinned. CC48's four fixes all map to genuine textual gaps with no contradicting text; two need refinement (see refutations R2, R3) and one scope question (PI inclusion in block spend) is addressed by neither the doc nor the recommended fix.",
+  "recommended_answer_mapping": {
+    "overall": "supported — the 'half-delegated contract' characterization matches the text; no evidence contradicts any of the four fixes",
+    "fix_a_block_algorithm": "supported-as-gap: the floor rule and 5h span are the entire in-doc algorithm (DESIGN.md:188); no gap rule, no open/close semantics, no spanning-event rule exists in the text",
+    "fix_b_pin_ccusage_version": "supported-as-gap with caveat R3: no ccusage version appears at any of the four mentions (DESIGN.md:15, 188, 260, 314); but the fix changes the stated oracle design rather than merely documenting it",
+    "fix_c_pattern_matching": "supported-as-gap: no matching semantics anywhere (DESIGN.md:146, 186, 208); the fix's machinery has in-doc precedents — null cost_source slot (103), provenance tags (226), Status-view counters (232, 281)",
+    "fix_d_burn_projection_formulas": "supported-as-gap with caveat R2: formulas absent (DESIGN.md:207, 231); the proposed fix omits the provenance labeling G4 requires on every dollar figure (15, 103)"
+  },
+  "claims": [
+    {
+      "id": "C1",
+      "claim": "The per-event cost computation is defined in-doc: PI costs are trusted as reported by the runtime, CC costs are computed as usage tokens × model_pricing with per-cache-class rates, and K4 concedes the dependency (transcripts carry no costUSD, so correctness depends entirely on the pricing table).",
+      "evidence": [
+        { "path_line": "DESIGN.md:186", "snippet": "PI: trust `usage.cost.total` from the runtime (cost_source=reported). CC: compute from usage tokens × `model_pricing` (cost_source=computed)." },
+        { "path_line": "DESIGN.md:187", "snippet": "Cache classes priced separately (cache_read ≈ 10x cheaper than input; cache_write at its own rate)." },
+        { "path_line": "DESIGN.md:314", "snippet": "K4: CC pricing is computed (no costUSD in transcripts) — correctness depends on the pricing table; mitigations: ccusage parity fixture, provenance labels, editable table." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C2",
+      "claim": "The only block algorithm stated in the document is the floor rule plus the 5-hour span; everything else is delegated outward to 'ccusage's published semantics'. ccusage appears at exactly four lines (15, 188, 260, 314) and none carries a version, so the external reference is unversioned everywhere it occurs.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "blocks are 5-hour windows floored to the start of the hour of first activity, matching ccusage's published semantics" },
+        { "path_line": "DESIGN.md:15", "snippet": "ccusage-parity 5h-block math" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C3",
+      "claim": "A concrete falsifiability mechanism exists for block totals: a parity fixture test requiring agreement with ccusage within $0.01, wired into CI via verify.bat with the fixture vendored. The cost engine is therefore not wholly unfalsifiable — one of its outputs has a numeric, CI-enforced acceptance criterion.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "implementation carries a parity fixture test — same JSONL corpus run through ccusage CLI and Argus must agree within $0.01 (test is part of CI/`verify.bat`, with the fixture vendored)" },
+        { "path_line": "DESIGN.md:260", "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C4",
+      "claim": "The parity sentence supports two unresolved readings: 'same JSONL corpus run through ccusage CLI' reads as executing the external CLI at test time, while 'with the fixture vendored' suggests vendored artifacts — but whether the vendored fixture includes expected outputs or only the input corpus is never stated. Under the live-CLI reading, an unpinned ccusage upgrade silently changes the test oracle.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01 (test is part of CI/`verify.bat`, with the fixture vendored)" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "C5",
+      "claim": "model_pricing is keyed by 'pattern' as its PRIMARY KEY and PUT /api/pricing/:pattern confirms pattern is the management key, yet no line defines pattern semantics (exact, prefix, glob), precedence among multiple matching patterns, or behavior when no pattern matches a model id. The only other 'pattern' occurrences in the document (151, 269, 271) are unrelated idioms ('disler PI pattern', 'remote access pattern', 'truncateToBytes pattern').",
+      "evidence": [
+        { "path_line": "DESIGN.md:146", "snippet": "model_pricing(pattern TEXT PRIMARY KEY, in_per_mtok REAL, out_per_mtok REAL," },
+        { "path_line": "DESIGN.md:208", "snippet": "PUT /api/pricing/:pattern (auth-gated when token enabled)" },
+        { "path_line": "DESIGN.md:186", "snippet": "compute from usage tokens × `model_pricing`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C6",
+      "claim": "The design already carries the infrastructure for an unknown-model fallback without defining one: the envelope's cost_source enum admits null, and the context gauge defines an explicit unknown-model default (200,000) for context_window drawn from the same model_pricing table — but §7 defines no analogous fallback for price lookup. The asymmetry shows fallbacks are stated where the design thought about them, and pricing is not one of those places.",
+      "evidence": [
+        { "path_line": "DESIGN.md:103", "snippet": "\"cost_usd\": null, \"cost_source\": \"reported|computed|null\" }," },
+        { "path_line": "DESIGN.md:177", "snippet": "`context_window` from model map (model_pricing.context_window; `[1m]` model-id suffix → 1,000,000; default 200,000" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C7",
+      "claim": "Burn rate, projected, and resets_at are promised at exactly two places — the /api/blocks endpoint line and the Usage-view block card — and defined at neither; an exhaustive search for burn/projected/resets finds no formula, no definition of 'projected' (end-of-block total vs remaining), and no definition of resets_at anywhere in the document.",
+      "evidence": [
+        { "path_line": "DESIGN.md:207", "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at" },
+        { "path_line": "DESIGN.md:231", "snippet": "plus the 5h-block card: current block spend, $/h burn, projected end-of-block, resets-at countdown" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C8",
+      "claim": "G4 requires a provenance label on every dollar figure and the document's declared provenance vocabulary is closed at reported|computed|null; burn rate and projected are dollar figures that fit none of the three categories as defined (reported = runtime-supplied, computed = tokens × table), so the block card's derived figures sit outside the design's own labeling contract.",
+      "evidence": [
+        { "path_line": "DESIGN.md:15", "snippet": "provenance label (reported/computed) on every dollar figure" },
+        { "path_line": "DESIGN.md:103", "snippet": "\"cost_source\": \"reported|computed|null\"" },
+        { "path_line": "DESIGN.md:207", "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "C9",
+      "claim": "CC48's fix (c) — unpriced badge plus Status-page counter — is consistent with existing design patterns rather than new machinery: the Status view already surfaces 'pricing table staleness' and an 'unknown event types seen' counter, and Session detail already renders cost with a provenance tag.",
+      "evidence": [
+        { "path_line": "DESIGN.md:232", "snippet": "DB size, schema_rev, pricing table staleness, install state of integrations" },
+        { "path_line": "DESIGN.md:281", "snippet": "Status view surfaces \"unknown event types seen\" counter as the upgrade signal" },
+        { "path_line": "DESIGN.md:226", "snippet": "totals incl. 4-way token split + cost w/ provenance tag" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C10",
+      "claim": "Block spend is never scoped by source: PI costs are runtime-reported and flow into the store, /api/blocks promises 'current 5h block: spend' with no source filter stated, while the parity oracle is a CC JSONL corpus run through ccusage. If PI spend is included in block spend, the parity assertion's scope on a mixed CC+PI fleet is undefined — a falsifiability hole the document does not acknowledge.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "`cost.total` (PI computes cost itself)" },
+        { "path_line": "DESIGN.md:207", "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at" },
+        { "path_line": "DESIGN.md:188", "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01" }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "refutations": [
+    {
+      "id": "R1",
+      "target": "any blanket 'not falsifiable' reading of the branch question",
+      "refutation": "The text already contains a concrete falsifier for one cost-engine output: block totals must agree with ccusage within $0.01, enforced in CI/verify.bat with a vendored fixture. The precise verdict is 'not self-contained; partially falsifiable' — block totals are testable as written, while burn/projection, pattern matching, and unknown-model behavior have no defined or testable behavior.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "Argus must agree within $0.01 (test is part of CI/`verify.bat`, with the fixture vendored)" },
+        { "path_line": "DESIGN.md:260", "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke" }
+      ]
+    },
+    {
+      "id": "R2",
+      "target": "CC48 fix (d): burn = block_spend / elapsed_block_hours; projected = burn × 5h",
+      "refutation": "Incomplete against the document's own G4. Defining the formulas without assigning the derived figures a provenance label leaves 'provenance label (reported/computed) on every dollar figure' unsatisfied, because the declared cost_source vocabulary (reported|computed|null) has no category for figures derived from a mix of reported and computed inputs. The fix needs a labeling rule (e.g., a 'derived' or 'projected' tag, or an explicit G4 carve-out) or the doc stays internally inconsistent after the patch.",
+      "evidence": [
+        { "path_line": "DESIGN.md:15", "snippet": "provenance label (reported/computed) on every dollar figure" },
+        { "path_line": "DESIGN.md:103", "snippet": "\"cost_source\": \"reported|computed|null\"" },
+        { "path_line": "DESIGN.md:207", "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at" }
+      ]
+    },
+    {
+      "id": "R3",
+      "target": "CC48 fix (b): parity fixture pins exact ccusage version with vendored output",
+      "refutation": "This alters the stated test rather than completing its documentation: the text as written specifies running the live external CLI ('same JSONL corpus run through ccusage CLI'), and 'with the fixture vendored' most naturally covers the input corpus, not expected outputs. Pinning to vendored expected output converts the oracle from live-CLI to snapshot — a defensible change (it restores self-containment and matches the design's vendoring ethos for pricing and fonts), but it should be ruled on as a test-design change, not a clarification.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01" },
+        { "path_line": "DESIGN.md:270", "snippet": "the image makes NO outbound network calls at runtime (pricing vendored, fonts bundled, no telemetry, no update checks)" }
+      ]
+    }
+  ],
+  "open_unknowns": [
+    "Which ccusage version or semantics revision 'published semantics' refers to — unstated at all four mentions (DESIGN.md:15, 188, 260, 314).",
+    "Whether the parity test executes the ccusage CLI live at verify time or compares against vendored expected output, and where the CLI dependency is installed for verify.bat (DESIGN.md:188, 260 silent).",
+    "Pattern-matching semantics for model_pricing (exact/prefix/glob), precedence when multiple patterns match one model id, and lookup behavior when none match (DESIGN.md:146, 186 silent).",
+    "Whether an unmatched CC model yields cost_usd NULL, $0, or an error, and how the UI renders it — the envelope permits null (DESIGN.md:103) but §7 never invokes it.",
+    "Formulas for burn rate, projected, and resets_at; whether 'projected' means end-of-block total or remaining spend (DESIGN.md:207, 231 silent).",
+    "The gap rule: when the next block opens after a block's 5h span ends, and whether blocks can be contiguous or empty (DESIGN.md:188 delegates this to ccusage).",
+    "Whether /api/blocks spend includes PI-reported costs, and how parity is asserted on a mixed CC+PI corpus if so (DESIGN.md:65, 207, 188 silent).",
+    "Whether block spend reflects stale per-event cost_usd between a pricing edit and the on-demand recompute button press (DESIGN.md:186 silent on interaction with block math)."
+  ]
+}

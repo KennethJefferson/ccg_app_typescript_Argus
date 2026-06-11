@@ -1,0 +1,138 @@
+{
+  "persona": "implementer",
+  "question_id": "B2",
+  "answer": "Verdict: §5.3 is not buildable as specified and the line-161 guarantee currently has no enforcement surface — I confirm CC48's core finding, but parts of the recommended fix are miswired or underpriced. As written, cross-path dedup reduces to three things that don't compose: (1) an UPSERT into 'a side index table' that the §5.1 DDL never defines, (2) a tail event_id scheme whose uuid-vs-offset selection is undefined and whose offset ids are provably unstable under the tailer's own whole-file-reread rule (reread after rewrite shifts offsets, mints new sha1 ids, and INSERT OR IGNORE inserts duplicates — directly falsifying 're-scans never duplicate'), and (3) a rollup path that adds usage to session totals at insert time inside the insert transaction, i.e. before a later-arriving counterpart could change any dedup decision, with no column anywhere marking a row as 'enrichment-deduped'. So /api/usage and the Fleet cost cards have no predicate to enforce the guarantee; K3's 'guarantees money-figure integrity' is an assertion, not a mechanism. Is CC48's msg_index + single-election fix buildable? Yes, and the crash story is the cheap part: every write already funnels through one serialized writer queue with transactional batch flushes, so insert + msg_index UPSERT + election + rollup adjustment compose into ONE SQLite transaction — crash-mid-enrichment is a non-event by atomicity. The real engineering is elsewhere, in four places the recommended answer gets wrong or doesn't price. FIRST, the CC leg of nat_key is miswired: §4.3 maps no CC hook to assistant_message and hook stdin carries no message id and no usage (the enumerated fields are identity + tool/notification specifics), so 'CC = message.id (= push payload id)' joins nothing — there is no CC push row to enrich for money. CC money integrity rides 100% on tail event_id stability (enumerate which line types lack uuids; invalidate offset ids on reread), and tool_end enrichment for CC fills payload depth, not dollars. SECOND, the ±120s (session_id, model) fallback imports emitter-clock trust that §12.6 deliberately rejects (laptop sleep/resume skew >120s is routine), and per-row window pairing can match the WRONG neighbor when two same-model PI messages land within 120s — converting double-count into silent under-count, which violates G4 just as much. A session-level drift demotion is simpler and order-stable: while both PI paths are active, track key-match rate; on confirmed drift (0 matches over N≥5 assistant messages) demote that session's tail usage rows wholesale and prefer push rows, which carry PI's own reported cost per §7, surfacing the Status counter CC48 proposes. THIRD, election as stated is one-directional (tail-arrives-second). Push-after-tail is a DESIGNED path — the PI extension retries failed batches from a ring buffer on later ticks while the tailer polls at 400ms, and the CC shim never retries at all — so election must be a deterministic function over the candidate set, re-evaluated on every arrival, idempotent under replay. Every election flip needs per-session recompute-from-events because the incremental rollup has no decrement path; and since rowid is the SSE cursor, already-streamed rows can't be retracted in-band — enriched/demoted rows go stale on connected Live Tail clients unless a correction frame is added or the staleness is documented. FOURTH, the fixture: build a synchronized push+tail corpus (recorded hook stdin + PI batches + the matching JSONL files) and assert ORDER-INVARIANCE — replay push-first, tail-first, and interleaved-with-whole-file-reread; elected usage totals must be identical across all three and equal to single-path ingestion — plus a K5-drift variant (responseId renamed) asserting the uncounted counter increments instead of the total. Realistic cost: msg_index + election + recompute + counters ≈ 2–3 dev-days, fixture corpus + replay harness ≈ 1–2 days, SSE correction or documented staleness ≈ 0.5 day. Buildable — but it is a real subsystem, roughly 3–6 dev-days, not the footnote §5.3 currently spends on it.",
+  "claims": [
+    {
+      "claim": "The §5.3 enrichment UPSERT targets a side index table that the §5.1 DDL never defines (tables are events, sessions, agents, tasks, model_pricing, tail_state, meta only), and no column anywhere marks a row as enrichment-deduped — the money guarantee has no enforcement surface as written.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "via UPSERT on those keys held in a side index table" },
+        { "path_line": "DESIGN.md:121", "snippet": "### 5.1 Tables (DDL sketch; raw JSON + hoisted columns; `json_extract` for everything else)" },
+        { "path_line": "DESIGN.md:149", "snippet": "meta(key TEXT PRIMARY KEY, value TEXT);    -- schema_rev, install ids, counters" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Neither declared uniqueness mechanism dedups across paths: push event_id is a client uuid while tail event_id is a sha1 over file identity (disjoint generators never collide), and the seq unique index is partial on seq IS NOT NULL while tail rows carry seq=null — so cross-path dedup rests entirely on the unspecified enrichment machinery.",
+      "evidence": [
+        { "path_line": "DESIGN.md:87", "snippet": "uuid v4 (client-generated; server generates if absent)" },
+        { "path_line": "DESIGN.md:160", "snippet": "event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)" },
+        { "path_line": "DESIGN.md:131", "snippet": "UNIQUE(source, session_id, seq) WHERE seq IS NOT NULL" },
+        { "path_line": "DESIGN.md:94", "snippet": "push paths only; null from tailer" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "'re-scans never duplicate' is false for offset-based ids under the tailer's own reread rule: a whole-file reread after rewrite shifts byte offsets, mints new sha1 event_ids for the same logical lines, and the rows insert as fresh duplicates; the undefined uuid-vs-offset selection rule additionally lets a parser rev silently flip a line type between id schemes, re-minting ids across an upgrade.",
+      "evidence": [
+        { "path_line": "DESIGN.md:160", "snippet": "→ re-scans never duplicate" },
+        { "path_line": "DESIGN.md:73", "snippet": "on identity mismatch (rotation/rewrite — CC rewrites `sessions/<pid>.json` wholesale; PI rewrites tasks), reread whole file" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "For CC, push↔tail enrichment is irrelevant to money: no CC hook maps to assistant_message, hook stdin carries no usage or message-id field, and usage attaches only to tail assistant lines — so CC money integrity reduces entirely to tail event_id stability, exactly the undefined part, and a CC push↔tail message join has nothing to join on the push side.",
+      "evidence": [
+        { "path_line": "DESIGN.md:112", "snippet": "CC hooks: SessionStart→session_start · SessionEnd→session_end · UserPromptSubmit→user_prompt · PreToolUse→tool_start · PostToolUse→tool_end(status=ok)" },
+        { "path_line": "DESIGN.md:60", "snippet": "plus event-specific fields (`tool_name`, `tool_input`, `tool_response`, `notification_type`, `trigger`, …)" },
+        { "path_line": "DESIGN.md:113", "snippet": "assistant lines→assistant_message (usage attached; tool_use blocks additionally emit tool_start identities for pairing)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "PI is the genuine double-count surface: the extension pushes per-message usage plus cost.total, PI tail maps message{assistant} to assistant_message again, the only join key (responseId/message-id) is conceded drift-prone by K5, and in the no-key case the design keeps both rows with no elected flag — /api/usage has no predicate to exclude either row.",
+      "evidence": [
+        { "path_line": "DESIGN.md:65", "snippet": "Per-turn metrics from `message_end.usage`: input/output/cacheRead/cacheWrite tokens + `cost.total` (PI computes cost itself)" },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message" },
+        { "path_line": "DESIGN.md:315", "snippet": "PI push+tail enrichment matching uses responseId/message-id which PI could change across versions" },
+        { "path_line": "DESIGN.md:161", "snippet": "Where no shared key exists, both rows stay" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The guarantee's predicate is mechanically undefined and the rollup path undercuts it: session totals are added incrementally at insert time inside the insert transaction — before a later-arriving counterpart can change the dedup decision — so K3's 'guarantees money-figure integrity' is currently an unenforceable assertion.",
+      "evidence": [
+        { "path_line": "DESIGN.md:151", "snippet": "totals are recomputed incrementally on event insert inside the same transaction" },
+        { "path_line": "DESIGN.md:161", "snippet": "tokens/cost are computed ONLY from enrichment-deduped rows" },
+        { "path_line": "DESIGN.md:313", "snippet": "Cross-path dedup (§5.3) guarantees money-figure integrity" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The msg_index + single-election fix is buildable at bounded cost because all writes already funnel through one serialized writer queue with transactional batch flushes: event insert, msg_index UPSERT, election, and rollup adjustment compose into one SQLite transaction, making crash-mid-enrichment a non-event by atomicity — the crash-safety CC48 asks for is the cheap part.",
+      "evidence": [
+        { "path_line": "DESIGN.md:156", "snippet": "Single writer: ALL inserts go through one serialized writer queue in the server process" },
+        { "path_line": "DESIGN.md:151", "snippet": "totals are recomputed incrementally on event insert inside the same transaction" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Tail-before-push arrival is a designed path, not an edge case: the PI extension retries failed batches from a ring buffer on later ticks while the tailer polls every 400ms, and the CC shim never retries (the push copy may never arrive at all) — so election must be order-invariant with retroactive de-election when the push counterpart lands late.",
+      "evidence": [
+        { "path_line": "DESIGN.md:66", "snippet": "on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick" },
+        { "path_line": "DESIGN.md:72", "snippet": "usePolling: true, interval: 400" },
+        { "path_line": "DESIGN.md:59", "snippet": "swallow ALL errors → `process.exit(0)` unconditionally" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The proposed ±120s (session_id, model) fallback makes a money-affecting decision on emitter ts, which §12.6 explicitly refuses to trust for ordering, and per-row window pairing can match a tail row to the wrong neighboring push row when two same-model messages land within 120s — flipping the failure mode from double-count to silent under-count, against G4.",
+      "evidence": [
+        { "path_line": "DESIGN.md:284", "snippet": "skewed emitter clocks cannot wedge status derivation" },
+        { "path_line": "DESIGN.md:15", "snippet": "G4: Numbers users can trust: cache-class-correct pricing" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Re-election and offset-id invalidation ripple beyond the events table: rowid is the SSE stream cursor so already-streamed rows cannot be retracted in-band, and the incremental rollup has no decrement path — any election flip or reread invalidation forces a per-session recompute-from-events capability the design does not define.",
+      "evidence": [
+        { "path_line": "DESIGN.md:123", "snippet": "rowid = global stream cursor (SSE id)" },
+        { "path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;" },
+        { "path_line": "DESIGN.md:151", "snippet": "totals are recomputed incrementally on event insert inside the same transaction" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Enrichment mutates an already-streamed row in place (fills usage on the push row, same rowid), so Live Tail clients that rendered it pre-enrichment keep stale or absent token/cost chips; the SSE contract names no row-update event, so either a correction frame is added or the staleness is documented.",
+      "evidence": [
+        { "path_line": "DESIGN.md:161", "snippet": "the tail copy ENRICHES the push row (fills usage columns) instead of inserting" },
+        { "path_line": "DESIGN.md:225", "snippet": "token/cost chips when present" },
+        { "path_line": "DESIGN.md:199", "snippet": "SSE: named events (event: argus.event / argus.session / argus.hello)," }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "No declared test exercises push+tail overlap: verify.bat runs unit + ccusage parity + headless smoke, and the parity fixture is a tail-only JSONL corpus by construction — the needed fixture must replay one synchronized corpus in push-first, tail-first, and interleaved-with-whole-file-reread orders and assert identical elected-usage totals (order-invariance), plus a key-drift variant asserting the uncounted counter increments instead of the total.",
+      "evidence": [
+        { "path_line": "DESIGN.md:260", "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)" },
+        { "path_line": "DESIGN.md:188", "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "The subject is a pre-code design document; buildability is judged against the spec text as the sole source of truth.",
+    "CC hook stdin contains no usage or message-id fields beyond those enumerated at DESIGN.md:60; if the installed binary delivers richer payloads, the CC-leg conclusions soften accordingly.",
+    "PI v3 session JSONL assistant messages carry per-message usage (implied by the enrichment wording at DESIGN.md:161 but never stated); if they do not, the PI double-count surface collapses and only CC tail-vs-tail id instability remains.",
+    "Local scale per §13 (events table around 1M rows) keeps election and per-session recompute queries negligible given the listed indexes plus one new index on the msg_index natural key."
+  ],
+  "refutations": [
+    "CC48 (b) claims the CC nat_key is 'message.id from transcripts (= push payload id)' — there is no push payload id for it to equal: §4.3 maps no CC hook to assistant_message (DESIGN.md:112) and the hook stdin field list (DESIGN.md:60) carries no message id, so the CC arm of msg_index joins nothing for money; presenting it as a push↔tail key hides that CC money integrity rests solely on tail event_id stability.",
+    "CC48 (c)'s ±120s window underestimates its own failure modes: it reintroduces emitter-clock trust that §12.6 (DESIGN.md:284) deliberately rejects (sleep/resume skew beyond 120s is routine on a dev laptop), and per-row pairing can elect against the wrong neighbor when two same-model messages land within 120s — converting double-count into silent under-count; session-level drift demotion (key-match-rate detection, prefer PI push rows whose cost is reported per DESIGN.md:186) avoids both hazards and is order-stable.",
+    "CC48 (c) defines election only for the tail-arrives-second order; push-after-tail is a designed path (PI ring-buffer retry, DESIGN.md:66), so re-election must be symmetric, deterministic over the candidate set, and idempotent — and every flip needs per-session recompute-from-events because the incremental-only rollup (DESIGN.md:151) has no decrement path; none of (a)-(d) prices this or its SSE rowid-stream consequences.",
+    "CC48 (a) emphasizes a 'crash-safe UPSERT lifecycle', which is the cheap part — the single-writer transactional queue (DESIGN.md:156) already yields atomicity; the unpriced expensive parts are the recompute path, reread/offset-id invalidation, the live-client staleness question, and capturing a synchronized push+tail fixture corpus. Realistic total is roughly 3-6 dev-days of subsystem work, not a DDL one-liner plus a fixture."
+  ],
+  "follow_up_questions": [
+    "Which CC transcript line types lack a uuid? Enumerate them in §3.3 so the offset-id population is bounded, and state the rule (uuid when present, offset otherwise) plus the reread-invalidation behavior in §5.3 itself.",
+    "Does the PI v3 session file actually carry per-message usage/cost? If not, PI tail rows are not usage-bearing, the no-key election fallback is moot for PI, and the whole branch narrows to CC tail id stability.",
+    "Will /api/usage and /api/blocks compute from events WHERE elected=1 or from sessions rollups? Both surfaces must share one predicate or the Usage tabs and Fleet cards will disagree after any re-election.",
+    "When enrichment or election changes a row after it was streamed, is a correction emitted on /api/stream (re-emit of argus.event, or argus.session only), or is Live Tail staleness accepted and documented?",
+    "What happens to msg_index rows when retention pruning deletes the events rows they reference (DESIGN.md:153 deletes events but keeps session rollups) — cascade, orphan, or tombstone?"
+  ],
+  "open_unknowns": [
+    "Whether CC project transcript JSONLs are strictly append-only in practice (the doc names sessions/<pid>.json and PI task files as the rewriters at DESIGN.md:73); if append-only, offset instability is rare in steady state but still triggered by parser-rev re-scans and backfill reruns.",
+    "The real hook stdin schema of the installed CC binary versus the design's enumeration at DESIGN.md:60 — any usage-bearing hook field would change the CC election story.",
+    "Whether the vendored ccusage parity harness can be extended to drive the overlap fixture's replay orders, or a separate push+tail replay harness must be built (affects the 1-2 day fixture estimate).",
+    "PI responseId stability across PI versions (K5): the drift-detection threshold (N consecutive key misses while both paths active) needs empirical tuning against real PI session files."
+  ]
+}

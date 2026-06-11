@@ -1,0 +1,168 @@
+{
+  "persona": "architect",
+  "question_id": "B13",
+  "answer": "Start with the authority decision the design DID make explicitly, because it sets the stakes for everything else: Argus holds zero authority over agents. 'NOT an orchestrator: Argus never spawns, wraps, steers, or blocks agents' (20) is the first non-goal; v1 ships no respond-back (23); the control plane is parked in Phase 2 as D-H 'PI RPC control plane (steer/abort/fork)' (307). That was deliberate — observe-don't-wrap is cited as a postmortem rule, not taste — and it bounds the blast radius of this whole branch: the v1 deck has no actuators, so the worst outcome of any authority confusion inside Argus is corrupted observability — an operator deceived about state, cost, or attention — never an agent steered, blocked, or spawned. Serious, but recoverable; that asymmetry is why v1 could ship on a trust-domain auth model at all. Second, the design states ownership precisely where mutation crosses into agent space or destroys data: integrations are 'optional upgrades installed by the user via shipped installers' (13), the installer prints a unified diff and writes only on explicit confirm (61), §10.2 says it in so many words — 'These are USER actions; nothing in start.bat touches agent configs' (259) — teardown is choice-gated and self-announcing (257), and 12.7 names teardown 'the only intentional destroyer' (285). Capture policy is likewise operator-owned (ARGUS_REDACT_CONTENT env, 263; full capture ON justified by 'single-dev machine, loopback', 271) with one floor placed beyond everyone's discretion — PI boot snapshots are hashes-only 'regardless of flag' (271): the design demonstrably knows how to make a non-negotiable authority statement when it intends one. So the branch premise 'never states ownership' is half wrong: the host/config plane is human-owned in the text, twice over. Where the premise lands is the HTTP mutation plane, and there I own the gap precisely: the intended matrix already exists as scattered prose — §8's own header declares 'all GET endpoints are the in-harness agent API too' (193), G6 scopes the agent goal to 'every read the UI performs' (17), and exactly the two non-ingest mutators carry auth markers (PUT pricing 'auth-gated when token enabled', 208; POST prune '(auth-gated)', 211) — but enforcement is conditional on a token that ships OFF (213, 263). I accept assembling §8.1. I will not sign CC48's version as written, because three of its load-bearing assertions are not this design and a fourth is unpriced. One: 'with token unset the deck is fully read-only' inverts line 213 — auth exists only 'if ARGUS_TOKEN env set', and the default is off; at the shipped default the deck is not read-only, it is fully open on loopback, and the same agents G6 invites onto the GET surface can PUT pricing or POST prune, because nothing but the HTTP verb distinguishes them from the operator's browser. The honest fix is a behavior change, which I endorse: make the mutators unconditionally gated — no token configured means mutators refuse — so token-off means 'mutation plane off', not 'auth off'. Two: 'the token lives only in .env on the host (agents are not given it)' claims an isolation the doc never asserts and this trust model cannot deliver — in-harness agents run as the user on this host, .env sits in the compose project (247), and no line hides it from them; inside the machine boundary (47, 269) the token is a tripwire against accidental cross-talk, not a wall against resident agents, and §11 should say so plainly. Three: 'ingest cannot mutate sessions/config/pricing by construction (separate handlers, no shared verbs)' — separate handlers, yes (196–198 vs 208/211); 'no shared verbs' is false (ingest and prune are both POST); and 'cannot mutate sessions' contradicts the data model: events are the PRIMARY input to operator-facing state — session totals recompute on every event insert (151), the status machine is 'Evaluated on every event insert' (168), and that derived state IS the attention-first fleet the operator acts on (12). The defensible row reads: emitters can only append events, and events influence derived observability state exclusively through a validated, byte-capped (271), provenance-stamped pipeline — ingest_path on every row (104), cost_source on every dollar (103, 15) — with no path to config, pricing, or retention. Four, the correction nobody priced: the single-token primitive cannot mechanically express CC48's matrix at all. Line 213 gates ALL non-healthz endpoints when the token is set — including POST /api/ingest/* — so the moment the operator enables auth, the shim and extension must carry the very credential that authorizes prune and pricing edits; the append credential IS the admin credential, held by code the installer writes into agent-readable config space, and the doc never says how emitters obtain it. A mechanical endpoint-by-principal matrix needs a primitive this design lacks: either mutators-always-gated with loopback ingest exempt (my preference — it matches 12.1's emitters-are-disposable philosophy), or a second, append-only credential class. Be equally honest about ingest identity: source, session_id, seq are client-asserted (87) — any loopback process can speak as any session; the compensations are provenance columns, dedup identities, and the demo-marker instinct (ARGUS_DEMO, 263; seed-demo posts through the same documented generic/third-agent path, 258, 198), and that instinct should graduate into a stated §11 residual: at machine trust, ingest is spoofable and provenance is the audit trail. The UI row I sign unmodified: the UI is not a principal — one process serves it (46), CORS is same-origin by default and widened only deliberately (214), no accounts exist by design (21); the browser is its bearer's hands. Finally, notice the protection philosophy v1 actually practices where it holds no credentials: mutation is made visible and consequence is made human — pricing edits bump updated_at and recomputation is an explicit button, 'never silent' (186); Status surfaces pricing-table staleness and integration install state (232). That is the design's real answer to 'how are agents prevented from influencing operator-facing state': they are not prevented, they are labeled, bounded, and auditable — and the one place that stance is too weak, open mutators at the shipped default, is fixable with one behavior flip plus a §8.1 that states the matrix the prose already implies. Net: accept §8.1 with corrected rows — HUMAN: installs/uninstalls, teardown, env (retention, capture policy, token), pricing edits, prune; AGENTS: GET surface; EMITTERS: append-only ingest with client-asserted identity; UI: bearer's privileges — plus mutators unconditionally gated, the ingest credential split or exempted, and two honest §11 sentences (token is visible to host agents; ingest identity is asserted, not proven).",
+  "claims": [
+    {
+      "claim": "One authority boundary is explicit and absolute in the text: Argus exercises zero authority over agents — orchestration is the first named non-goal citing the omnara postmortem rule, v1 ships no respond-back path, and the agent control plane (steer/abort/fork) is explicitly deferred to Phase 2 D-H. The v1 deck has no actuators, so authority confusion inside Argus can corrupt what the operator sees, never what agents do.",
+      "evidence": [
+        { "path_line": "DESIGN.md:20", "snippet": "NOT an orchestrator: Argus never spawns, wraps, steers, or blocks agents (the omnara postmortem rule: observe, don't wrap)." },
+        { "path_line": "DESIGN.md:23", "snippet": "No HITL respond-back, no OTLP ingest, no alert push in v1" },
+        { "path_line": "DESIGN.md:307", "snippet": "D-H PI RPC control plane (steer/abort/fork)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The host/config mutation plane has stated human ownership, contra the branch premise that ownership is never stated: integrations are installed by the user via shipped installers, the installer writes only after a printed diff and explicit confirm, §10.2 declares installers USER actions with start.bat never touching agent configs, teardown is interactively confirm-gated and self-announcing, and 12.7 names teardown the only intentional destroyer.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "Push integrations (CC hooks, PI extension) are optional upgrades installed by the user via shipped installers." },
+        { "path_line": "DESIGN.md:61", "snippet": "prints a unified diff and writes only on `--yes` or interactive Y confirm" },
+        { "path_line": "DESIGN.md:259", "snippet": "These are USER actions; nothing in start.bat touches agent configs." },
+        { "path_line": "DESIGN.md:257", "snippet": "`choice /C YN` confirm" },
+        { "path_line": "DESIGN.md:285", "snippet": "teardown.bat is the only intentional destroyer and says so." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The agent surface is declared, not merely implied: the §8 header labels all GET endpoints as the in-harness agent API, and G6 scopes the in-harness goal to reads ('every read the UI performs') — the design's intended agent privilege is the read surface, stated in two places.",
+      "evidence": [
+        { "path_line": "DESIGN.md:193", "snippet": "## 8. API surface (all JSON; all GET endpoints are the in-harness agent API too)" },
+        { "path_line": "DESIGN.md:17", "snippet": "every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts (curl-able)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design recognizes the two non-ingest mutating endpoints as a distinct authority class by marking exactly those two — and only those two — with auth annotations in the API table: PUT /api/pricing/:pattern and POST /api/admin/prune.",
+      "evidence": [
+        { "path_line": "DESIGN.md:208", "snippet": "+ PUT /api/pricing/:pattern (auth-gated when token enabled)" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Enforcement of that mutator class is conditional and ships disabled: the auth rule is explicitly 'if ARGUS_TOKEN env set', the stated default is token off, and the env table confirms ARGUS_TOKEN off — so in the shipped configuration the pricing PUT and prune POST accept any loopback caller, including the in-harness agents G6 deliberately points at this same surface.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_TOKEN` (off)" },
+        { "path_line": "DESIGN.md:208", "snippet": "(auth-gated when token enabled)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The design's stated trust rationale for default-open is the machine boundary rather than per-principal auth: loopback-only publish, no account system with the token optional, remote access only via tunnel, no-SaaS/no-accounts as a non-goal, and the content policy justified by 'single-dev machine, loopback' — one trust domain bounded by the host.",
+      "evidence": [
+        { "path_line": "DESIGN.md:47", "snippet": "published as `127.0.0.1:27487:27487` (loopback only)" },
+        { "path_line": "DESIGN.md:269", "snippet": "published on loopback only by default; no account system; optional shared token (§8)" },
+        { "path_line": "DESIGN.md:21", "snippet": "NOT a SaaS: no accounts, no cloud." },
+        { "path_line": "DESIGN.md:271", "snippet": "full local capture ON by default (single-dev machine, loopback)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "G6 splits that single loopback trust domain into multiple principals by design: the same HTTP surface is offered to agents/scripts, and a generic third-agent ingest path is documented and exercised by the demo seeder — so 'anything on loopback is the operator' is no longer the design's own world-model, while the auth mechanism still distinguishes only token-holder vs not (and ships with no token).",
+      "evidence": [
+        { "path_line": "DESIGN.md:17", "snippet": "usable by agents/scripts (curl-able)" },
+        { "path_line": "DESIGN.md:198", "snippet": "canonical envelope(s) — generic/demo/third-agent path" },
+        { "path_line": "DESIGN.md:258", "snippet": "POSTs a scripted demo fleet" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Emitters are append-only by the construction of their shipped code, not by server enforcement: the CC shim reads nothing but stdin, never writes or logs, and exits 0 unconditionally; the PI extension only batches fire-and-forget POSTs to ingest; and the ingest handler's job is validate/normalize/enqueue of events — emitters are given no read surface and no config reach in their own contracts.",
+      "evidence": [
+        { "path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin." },
+        { "path_line": "DESIGN.md:66", "snippet": "`fetch POST http://127.0.0.1:27487/api/ingest/pi` fire-and-forget with 2s abort" },
+        { "path_line": "DESIGN.md:156", "snippet": "Ingest handler validates (Zod), normalizes, enqueues" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Any claim that ingest 'cannot mutate sessions' is false in the design's own data model: events are the primary input to operator-facing state — session totals are recomputed on every event insert inside the same transaction, the status machine is evaluated on every event insert, and that derived status drives the attention-first grouping the operator acts on. The correct boundary statement is narrower: ingest influences derived observability state only, through a validated and byte-capped pipeline, with no route to config, pricing, or retention.",
+      "evidence": [
+        { "path_line": "DESIGN.md:151", "snippet": "totals are recomputed incrementally on event insert inside the same transaction." },
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep." },
+        { "path_line": "DESIGN.md:12", "snippet": "grouped attention-first (Needs You → Working → Idle → Done)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Ingest identity is client-asserted with no emitter authentication anywhere in the document — the envelope's identity fields are client-generated — and the design's compensations for synthetic or spoofed influence are provenance stamping on every row and every dollar (ingest_path; cost_source per G4's provenance-label goal) plus a demo acceptance marker env for synthetic events, i.e. labeling and audit, not prevention.",
+      "evidence": [
+        { "path_line": "DESIGN.md:87", "snippet": "client-generated; server generates if absent" },
+        { "path_line": "DESIGN.md:104", "snippet": "\"ingest_path\": \"hook | ext | tail\"" },
+        { "path_line": "DESIGN.md:103", "snippet": "\"cost_source\": \"reported|computed|null\"" },
+        { "path_line": "DESIGN.md:15", "snippet": "provenance label (reported/computed) on every dollar figure" },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_DEMO` (0; enables /api/ingest demo acceptance marker)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The single-token primitive cannot mechanically express a four-principal authority matrix: when ARGUS_TOKEN is set, ALL non-healthz endpoints require the same X-Argus-Token — and POST /api/ingest/cc and /api/ingest/pi are non-healthz endpoints — so enabling auth obliges the shim and extension to carry the same credential that authorizes prune and pricing edits. One shared token collapses operator, agent, and emitter into token-holders versus everyone else; there is no append-only credential class in the design.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "ALL non-healthz endpoints require header `X-Argus-Token`" },
+        { "path_line": "DESIGN.md:196", "snippet": "POST /api/ingest/cc      hook/shim envelope-or-raw-hook-stdin (server wraps raw)" },
+        { "path_line": "DESIGN.md:197", "snippet": "POST /api/ingest/pi      extension batch: { events: [envelope, …] }" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Where the design holds no credentials it protects operator-facing mutable state by visibility plus an explicit human step: pricing is editable in the UI but every edit bumps updated_at and recomputation of money figures is an on-demand button, 'never silent'; the Status view surfaces pricing-table staleness and integration install state to the operator — mutation is made observable and its financial consequence is made human-triggered.",
+      "evidence": [
+        { "path_line": "DESIGN.md:186", "snippet": "every edit bumps `updated_at` and recomputation is on-demand (button), never silent." },
+        { "path_line": "DESIGN.md:232", "snippet": "pricing table staleness, install state of integrations (detected via meta + last-seen)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The UI is not an independent principal in this design: it is static assets served by the same single process, same-origin CORS is the default with widening an explicit deliberate act, and there is no account system — so the UI carries exactly the authority of whoever drives it, which is the one row of CC48's matrix that matches the text as written.",
+      "evidence": [
+        { "path_line": "DESIGN.md:46", "snippet": "One container, one process, one DB." },
+        { "path_line": "DESIGN.md:214", "snippet": "CORS: same-origin only by default (UI is served by the same process)" },
+        { "path_line": "DESIGN.md:214", "snippet": "`ARGUS_CORS_ORIGIN` env to widen deliberately" },
+        { "path_line": "DESIGN.md:269", "snippet": "no account system" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Capture-policy authority is operator-owned via env (redaction off by default, justified by the single-dev loopback trust frame), and the design proves it can draw a non-negotiable authority line when it intends one: PI boot snapshots store names+hashes only 'regardless of flag' — a floor that even the operator's capture-everything setting cannot cross. The pattern for §8.1 exists in the document; it was applied to content, not yet to endpoints.",
+      "evidence": [
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_REDACT_CONTENT` (0)" },
+        { "path_line": "DESIGN.md:271", "snippet": "full local capture ON by default (single-dev machine, loopback)" },
+        { "path_line": "DESIGN.md:271", "snippet": "PI boot snapshots store names+sha256 only (never skill/prompt bodies) regardless of flag." }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "'(auth-gated)' at DESIGN.md:211 is read as the same single ARGUS_TOKEN mechanism defined at DESIGN.md:213 — the only auth mechanism the document defines. Pricing's annotation says 'when token enabled' explicitly (DESIGN.md:208); prune's bare '(auth-gated)' could conceivably mean always-required-token (refusing when none is configured), but no text states a second gating mode — flagged in open_unknowns.",
+    "In-harness agents (CC/PI sessions on this machine) run with the user's filesystem and loopback-network privileges — consistent with the design's own framing of agents whose data dirs live under the user profile (DESIGN.md:33) — so a token stored in the compose project's .env (DESIGN.md:247) is assumed readable by them absent a stated isolation mechanism; the doc neither grants nor denies this.",
+    "This is a pre-code design document: 'emitters are append-only' is judged as the contract of their shipped code (DESIGN.md:59, DESIGN.md:66), not a server-enforced property, and claims about behavior at token-off are entailments of DESIGN.md:213's conditional, not observed behavior.",
+    "CC48's §8.1 is treated as a proposal to amend the design, not a description of current text; my acceptance is of the matrix's shape (four caller classes, mechanical enforcement), with its enforcement rows corrected to match or change the documented mechanism explicitly."
+  ],
+  "refutations": [
+    "CC48's enforcement keystone — 'with token unset the deck is fully read-only' — inverts the documented behavior: DESIGN.md:213 applies auth only 'if `ARGUS_TOKEN` env set' and states 'Default (loopback-only publish): token off.', and DESIGN.md:208 gates pricing writes only 'when token enabled'. At the shipped default the deck is fully OPEN on loopback, mutators included; the only thing separating an in-harness agent from the operator is which verb it sends. The matrix as CC48 states it is therefore a behavior change (mutators refuse when no token is configured) — one I endorse — but it must be presented and costed as a change to §8, not as documentation of what the design already does.",
+    "'ARGUS_TOKEN ... lives only in .env on the host (agents are not given it)' invents an isolation property: the document says only that the token is an env knob (DESIGN.md:263) and that '.env ships with this machine's values' in the compose project (DESIGN.md:247). In-harness agents execute on this host as the user; nothing in the text makes .env or the token opaque to them, and the design's whole trust frame is the machine boundary ('single-dev machine, loopback', DESIGN.md:271). Within that boundary the token distinguishes deliberate callers from accidental ones — a tripwire, not a wall against resident agents — and §8.1 should state that honestly rather than implying credential secrecy the architecture cannot provide.",
+    "'ingest cannot mutate sessions/config/pricing by construction (separate handlers, no shared verbs)' is wrong twice and right once. Right: handlers are separate routes (DESIGN.md:196–198 vs DESIGN.md:208, DESIGN.md:211). Wrong on verbs: ingest and prune are both POST (DESIGN.md:196, DESIGN.md:211) — the separation is routes, not verbs. Wrong on sessions, and materially: events are the primary input to operator-facing state — 'totals are recomputed incrementally on event insert inside the same transaction' (DESIGN.md:151) and the status machine is 'Evaluated on every event insert' (DESIGN.md:168). Mutating sessions via events is ingest's PURPOSE. The defensible §8.1 row: emitters append events only; their influence reaches sessions exclusively through the validated, byte-capped (DESIGN.md:271), provenance-stamped (DESIGN.md:104) derive pipeline; they have no route to config, pricing, or retention.",
+    "'Enforcement is mechanical (endpoint × token matrix), not policy prose' fails on the design's auth primitive: there is ONE token, and when set it gates 'ALL non-healthz endpoints' (DESIGN.md:213) — including POST /api/ingest/cc and /api/ingest/pi (DESIGN.md:196, DESIGN.md:197). Enabling auth therefore requires the shim and extension to carry the same credential that authorizes POST /api/admin/prune (DESIGN.md:211) and PUT /api/pricing/:pattern (DESIGN.md:208); the append credential IS the admin credential, distributed by the installer into agent-readable config space (how, the doc never says). A mechanical four-class matrix needs a primitive the design lacks: mutators-always-gated with ingest exempt like /healthz, or a second append-only credential. With the current primitive the matrix collapses to binary token-holder/not.",
+    "The branch's framing 'never states ownership of those decisions' is overstated for half its own inventory: install/uninstall ownership is stated twice ('installed by the user via shipped installers', DESIGN.md:13; 'These are USER actions; nothing in start.bat touches agent configs', DESIGN.md:259), teardown is confirm-gated and self-announcing (DESIGN.md:257) and named 'the only intentional destroyer' (DESIGN.md:285), and retention/capture policy are operator env knobs (DESIGN.md:263). The genuinely unowned decisions are narrower and nameable: the two HTTP mutators in the shipped token-off state (DESIGN.md:208, DESIGN.md:211, DESIGN.md:213), the emitter-credential story when auth is on, and the unstated spoofability of client-asserted ingest identity (DESIGN.md:87). Precision matters because the remedy is then one behavior flip plus a §8.1 table and two §11 sentences — not a governance rewrite."
+  ],
+  "follow_up_questions": [
+    "Will v1 flip PUT /api/pricing/:pattern and POST /api/admin/prune to unconditionally gated — no ARGUS_TOKEN configured means 403 plus a Status-view hint — so that token-off means 'mutation plane off' rather than 'auth off'?",
+    "When ARGUS_TOKEN is enabled, should POST /api/ingest/* be exempted from the global gate (like /healthz) or given a separate append-only credential, so that enabling auth neither silently breaks push capture nor hands every emitter the prune/pricing credential?",
+    "How do the shim and extension obtain X-Argus-Token when it is set — does the installer embed it into hook command lines and extension source in agent-readable config space, and is the operator told that this distributes the admin credential?",
+    "What does POST /api/admin/prune do at the shipped default (token off): execute for any loopback caller, or refuse? The bare '(auth-gated)' at DESIGN.md:211 supports both readings and the difference is the whole authority story for history deletion.",
+    "What does ARGUS_DEMO=0 (default) mean for the generic POST /api/ingest third-agent path — reject, accept unmarked, or accept-and-mark? 'enables /api/ingest demo acceptance marker' (DESIGN.md:263) is the one line carrying that decision.",
+    "Will §11 add the two honest sentences this branch exposes: (a) the token is readable by host-resident agents and is a deliberate-caller check, not an agent barrier; (b) ingest identity (source, session_id, seq) is client-asserted at machine trust, with ingest_path/cost_source provenance as the audit trail?"
+  ],
+  "open_unknowns": [
+    "How emitters acquire and present X-Argus-Token when auth is enabled — installer-embedded, env-read, or unsupported (meaning enabling the token silently kills push capture) — the document is silent (DESIGN.md:213 gates all non-healthz endpoints; DESIGN.md:58–61 and DESIGN.md:66 define emitter behavior with no token field).",
+    "Whether POST /api/admin/prune's '(auth-gated)' (DESIGN.md:211) shares pricing's conditional semantics ('when token enabled', DESIGN.md:208) or refuses outright when no token exists — behavior at the shipped default is undefined in the text.",
+    "The semantics of ARGUS_DEMO=0 for the generic /api/ingest path (DESIGN.md:263 'enables /api/ingest demo acceptance marker'; DESIGN.md:198 'generic/demo/third-agent path') — whether unmarked third-agent events are rejected, accepted, or labeled by default.",
+    "How the browser UI authenticates when the token is on — entry UX, storage, and whether Settings→Pricing and the 'Prune now' affordance prompt for it; only the SSE '?token=' exception is specified (DESIGN.md:213).",
+    "Whether the mutators carry guards beyond the token — schema validation on PUT /api/pricing/:pattern payloads, bounds or confirmation on prune '?days=' — evidence-silent.",
+    "Whether Phase-2 D-A (respond-back into blocked hooks) and D-H (steer/abort/fork RPC) will introduce per-principal authority — those features dissolve v1's no-actuator bound (DESIGN.md:20, DESIGN.md:23, DESIGN.md:307), at which point the §8.1 matrix stops being advisory and becomes safety-critical; the Phase-2 seeds say nothing about auth."
+  ]
+}

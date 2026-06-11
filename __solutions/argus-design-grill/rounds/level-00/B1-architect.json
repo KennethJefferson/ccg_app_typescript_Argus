@@ -1,0 +1,150 @@
+{
+  "persona": "architect",
+  "question_id": "B1",
+  "answer": "Conceded: as written, §6.1 is not total and the heading's 'exact' is not earned. All four holes verify against the text, and hole 1 is worse than the question states: because the tie-break places needs_you above done, an unanswered permission_request outlives session_end — a dead session pins to the top of Fleet indefinitely. But none of the holes is random sloppiness; each has a recoverable intent, and the right fixes fall out of the design's own principles. (1) permission_decision is reserved forward vocabulary for the doc-only PermissionDenied hook; the designer believed the approved path was covered by tool_end (PostToolUse after a grant) and missed the denied/abandoned path — and even on newer binaries PermissionDenied lands as kind=custom until a parser rev, so v1 cannot produce permission_decision from ANY source. (2) The heartbeat hole is an unstated classification, not confused intent: line 171 itself uses 'heartbeat fresh <60s' as the aliveness input while requiring 'no events for >60s' — the only consistent reading is heartbeat ∉ activity, but line 170 quantifies over 'any event' and never says so. (3) The notification trigger was written as a level predicate whose resolution the author treated as self-evident (the human responds); no exit was ever written. (4) idle was designed from the liveness-rich case; the ALSO clause patches only CC's stop/turn_end, and PI tail produces neither kind, so PI tail-only sessions can never be idle and sit undefined (or sticky-'working' under a persisted-status reading) in the 60s–5min band — denting G2's zero-config liveness promise. On CC48: I support (b), (c), and (d) with refinements, and refute two mechanisms in (a). First, do not synthesize permission_decision event rows — events store raw source-shaped facts and §6 is explicitly the derived layer; implement successor-clears as derived state. Second, drop the unconditional 30-minute attention expiry — the product exists to surface long waits (K6 brags about eliminating 20-minute silent ones; Fleet sorts needs_you oldest-first), so a genuine 45-minute pending permission must stay needs_you. Terminality-conditioned retraction (needs_you holds only while the session is non-terminal) plus successor-clears covers denied, abandoned, and killed cases with no wall clock and no hidden waits. Third, 'subsequent' must mean per-session logical order (seq, else ts), not arrival rowid, or late tail backfill will clear live needs_you with pre-request events. The unifying spec fix: (i) one explicit ACTIVITY_KINDS set — all four holes stem from quantifying over an unscoped 'any event'; (ii) needs_you ≜ trigger ∧ no later-in-session resolution ∧ session non-terminal; (iii) CC48's silence ladder as the lowest-priority default so every (session, t) has a defined state.",
+  "claims": [
+    {
+      "claim": "The only clearers §6.1 names for permission-triggered needs_you are permission_decision and tool_end, but no §4.3 mapping emits permission_decision: CC maps PermissionRequest to permission_request and unknowns to custom, and the PI subscription list contains no permission event — the kind is reserved-but-unproducible in v1.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "permission_request with no matching permission_decision/tool_end for the same call_id yet" },
+        { "path_line": "DESIGN.md:112", "snippet": "PermissionRequest→permission_request" },
+        { "path_line": "DESIGN.md:65", "snippet": "`tool_call`, `tool_result`, `model_select`, `session_compact`" },
+        { "path_line": "DESIGN.md:109", "snippet": "permission_request permission_decision notification stop" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The pinning is worse than the question framed it: needs_you outranks done in the priority rule, so an unanswered permission_request keeps the session in needs_you even after session_end makes the done predicate true — a dead session pins to the top of Fleet forever.",
+      "evidence": [
+        { "path_line": "DESIGN.md:174", "snippet": "Priority on ties: needs_you > error > working > idle > done." },
+        { "path_line": "DESIGN.md:172", "snippet": "→ done: session_end/agent_end seen; OR liveness source gone AND silence >5min." },
+        { "path_line": "DESIGN.md:224", "snippet": "needs_you cards: amber edge glow + sort-to-top by attention_since" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Design-intent reading of hole 1: permission_decision is forward vocabulary for the documented-but-not-installed PermissionDenied hook, and by the design's own passthrough rule even a newer binary's PermissionDenied arrives as kind=custom until a parser revision — so the v1 machine cannot rely on it from any source.",
+      "evidence": [
+        { "path_line": "DESIGN.md:57", "snippet": "Newer doc-only events (PostCompact, StopFailure, PermissionDenied, …) are forward-compatible: the envelope passes unknown `hook_event_name` through as `kind: custom` with the name preserved" },
+        { "path_line": "DESIGN.md:281", "snippet": "Parsers are versioned, additive" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hole 2 confirmed: the PI extension emits a heartbeat event every 30s while a session is open, heartbeat is a first-class kind with no stated storage or predicate exclusion, and working is defined as any event in the last 60s — so an open extension-instrumented PI session is permanently working and idle's no-events-for->60s condition is unsatisfiable.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "PI: argus-pi heartbeat event every 30s while a session is open" },
+        { "path_line": "DESIGN.md:109", "snippet": "branch_nav error heartbeat custom" },
+        { "path_line": "DESIGN.md:170", "snippet": "→ working: any event in the last 60s and not needs_you." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Line 171 is internally inconsistent unless heartbeats are excluded from activity: it uses heartbeat freshness as the aliveness test while simultaneously requiring no events for >60s. This proves the designer classified heartbeat as liveness rather than activity — but the exclusion is never stated, in a section whose heading claims exactness.",
+      "evidence": [
+        { "path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s) but no events for >60s" },
+        { "path_line": "DESIGN.md:167", "snippet": "### 6.1 Session status machine (exact)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hole 3 confirmed: the notification trigger for needs_you has no written exit condition; read as a predicate over session history it is monotone — once a qualifying notification exists it is true forever — and no clause in any other state retracts it.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "OR notification with notification_type ∈ {permission_prompt, idle_prompt, elicitation_dialog}" },
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hole 4 confirmed and sharpened: idle's main clause requires aliveness that no-liveness sessions by definition lack, and the ALSO clause requires last kind in {stop, turn_end} — kinds the PI tail mapping never produces (it emits only assistant_message, tool_end, model_change, compaction). A PI tail-only session can never be idle, and between 60s and 5min of silence no §6.1 predicate is true.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "Sessions with no liveness source degrade to event-recency heuristics (§6)." },
+        { "path_line": "DESIGN.md:171", "snippet": "ALSO any session whose last kind ∈ {stop, turn_end} and silence >60s." },
+        { "path_line": "DESIGN.md:114", "snippet": "PI tail: message{assistant}→assistant_message · message{toolResult}→tool_end · model_change→model_change · compactionSummary→compaction." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The runtime consequence of hole 4 hinges on unstated semantics: status is a persisted column with status_changed_at, so a transition-style implementation would hold the last computed status (typically working) through the gap — computable, but a finished PI tail-only session would display working for up to 5 minutes, undercutting G2's zero-config liveness promise.",
+      "evidence": [
+        { "path_line": "DESIGN.md:134", "snippet": "-- derived, 6.1" },
+        { "path_line": "DESIGN.md:135", "snippet": "status_changed_at TEXT, attention_since TEXT," },
+        { "path_line": "DESIGN.md:13", "snippet": "the deck shows history + liveness by reading agent data dirs" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The spec defines stickiness only for error; whether done is terminal and what holds when no predicate matches are both unstated. CC48's silence ladder (d) is the correct totalization, and it should be written as the lowest-priority default with done explicitly non-terminal (resurrection on a late event).",
+      "evidence": [
+        { "path_line": "DESIGN.md:173", "snippet": "error is sticky until any later successful event" },
+        { "path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep." }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Refutation of CC48 (a)'s mechanism: successor-clears should be derived state in the status engine, not synthesized permission_decision rows — the envelope defines payload as raw source-shaped JSON and §6 is explicitly the derived layer; fabricated events would be indistinguishable from observed facts for every downstream consumer (timeline, live tail, exports).",
+      "evidence": [
+        { "path_line": "DESIGN.md:98", "snippet": "raw, source-shaped JSON (byte-capped per 11.3)" },
+        { "path_line": "DESIGN.md:165", "snippet": "## 6. Derived state" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Refutation of CC48's 30-min stale-expiry: an unconditional wall-clock expiry hides exactly the waits the product exists to surface — K6 justifies the design against 20-minute silent waits and Fleet sorts needs_you by attention_since oldest-first. Terminality-conditioned retraction (needs_you holds only while no session_end is seen and liveness is not gone) covers every pinning case without hiding a genuine 45-minute wait.",
+      "evidence": [
+        { "path_line": "DESIGN.md:316", "snippet": "acceptable vs the 20-min silent waits it eliminates" },
+        { "path_line": "DESIGN.md:174", "snippet": "`attention_since` records entry into needs_you (fleet sorts by it; oldest wait first)" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Refinement of CC48 (a)/(c): 'subsequent' must be computed in per-session logical order (seq when present, else ts with dedup awareness), not arrival rowid — the design deliberately backfills push gaps from files later, and orders the stream by arrival; a backfilled pre-request assistant_message arriving after a live permission_request would otherwise clear needs_you erroneously, falsifying 12.6's claim that skew cannot wedge status derivation.",
+      "evidence": [
+        { "path_line": "DESIGN.md:279", "snippet": "PUSH gap is closed later by the TAILER (files are the durable log)" },
+        { "path_line": "DESIGN.md:284", "snippet": "ordering uses server rowid (arrival) for the stream and `ts` for display" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The fix direction is design-consistent rather than new philosophy: the pairing rule already encodes the anti-wedge principle — an unpaired tool_start is demoted to abandoned after 10min and 'never blocks anything'. Extending the same never-wedge rule to permission_request and notification triggers applies the design's own principle one layer up.",
+      "evidence": [
+        { "path_line": "DESIGN.md:115", "snippet": "unpaired tool_start older than 10min is rendered as abandoned (status=unknown), never blocks anything" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Hidden dependency of both the current clause and the recommended fix: nothing in the design establishes that PermissionRequest stdin carries the tool_use_id needed to match 'the same call_id' — the documented hook field list names tool_name/tool_input/notification_type and elides the rest. If the installed binary omits it, even the tool_end clearer never matches and the clause needs a different key.",
+      "evidence": [
+        { "path_line": "DESIGN.md:60", "snippet": "plus event-specific fields (`tool_name`, `tool_input`, `tool_response`, `notification_type`, `trigger`, …)" },
+        { "path_line": "DESIGN.md:169", "snippet": "for the same call_id yet" }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "Heartbeat envelopes are persisted to the events table like any other kind — no ingest-time or storage exclusion is stated anywhere in §3–§5.",
+    "sessions.status is persisted and changes only when a predicate fires (sticky between firings); the text never defines what holds when no predicate matches.",
+    "CC emits no PostToolUse for a denied or never-executed tool, so tool_end cannot clear a denial (standard hook semantics; the design text is silent on this).",
+    "PI tail-only sessions are the dominant no-liveness class; zero-config CC sessions still get registry liveness through the /host/claude mount, so hole 4 is primarily a PI-without-extension problem."
+  ],
+  "refutations": [
+    "CC48 (a) — synthesizing permission_decision events: refuted as mechanism, accepted as semantics. Clear-on-successor belongs in the derive engine as state (e.g., an open-permission flag per call_id); fabricating rows in events corrupts the observed-facts/derived-state boundary the architecture is built on (DESIGN.md:98 payload is 'raw, source-shaped JSON'; §6 is the derived layer).",
+    "CC48 (a) — 30-min stale-expiry on attention: refuted. It contradicts the attention-first thesis (K6's 20-min silent waits, oldest-first sorting at DESIGN.md:174). Replace with terminality-conditioned retraction: needs_you triggers hold only while the session is non-terminal (no session_end; liveness not gone per the done clause). Combined with successor-clears this resolves denied, abandoned, and killed cases with zero wall-clock magic and never demotes a genuine long wait.",
+    "CC48 (a)/(c) — 'ANY subsequent' is under-specified: arrival-order (rowid) subsequence is wrong in a system with deliberate late tail backfill (DESIGN.md:279); define 'subsequent' on per-session logical order (seq, else ts) or the fix itself reintroduces a wedge class that 12.6 claims cannot exist.",
+    "CC48 (d) — 'regardless of last kind' overshoots slightly: the silence ladder must sit as the lowest-priority default under the §6.1 tie-break so the tail-only inferred needs_you (K2) and the error-burst rule still outrank it, and session_end must still short-circuit to done via the existing first clause of DESIGN.md:172."
+  ],
+  "follow_up_questions": [
+    "Should heartbeat events be persisted to events at all, or kept in an in-memory/meta liveness map? Excluding them from predicates fixes status but not stream noise: one row per open session per 30s pollutes Live Tail and the pulse-chart buckets (§9.2).",
+    "Does the installed binary's PermissionRequest stdin actually include tool_use_id? If not, the §6.1 call_id match needs a different key (e.g., clear on the next same-session tool_end or any resolution successor).",
+    "Is done terminal? Specify resurrection semantics (done → working on a late event) and whether attention_since and status_changed_at reset on re-entry.",
+    "Should the tail-only inferred needs_you (K2) adopt the same successor-clear plus terminality retraction, and does its 'last entry' framing actually self-clear on an esc-denial that writes no new transcript line?",
+    "Define one normative ACTIVITY_KINDS subset of the 24-kind enum for working/idle/done silence math — which of task_update, model_change, branch_nav, custom, heartbeat count as activity? All four holes trace back to quantifying over an unscoped 'any event'.",
+    "Should sessions carry a last_activity_at distinct from last_event_at (12.6) so liveness-class rows can never feed silence computations?"
+  ],
+  "open_unknowns": [
+    "Whether §6.1 uses level semantics (recompute state from history each sweep) or edge semantics (persisted status plus transitions). Line 168 specifies when evaluation happens but never what holds when no predicate matches; hole 4's user-visible behavior depends entirely on this.",
+    "Whether PI tail maps message{user} lines to user_prompt — the §3.3 parser union includes user messages but the §4.3 PI tail mapping list omits them; this determines successor-clear coverage for tail-only PI sessions.",
+    "Whether qualifying notifications carry any correlation id that would support a precise (rather than successor-based) clear.",
+    "How the two PI heartbeat sources reconcile: argus-pi events at 30s cadence versus pi-telemetry instance files treated stale after 10s (§3.3), against idle's single 'heartbeat fresh <60s' threshold in §6.1."
+  ]
+}

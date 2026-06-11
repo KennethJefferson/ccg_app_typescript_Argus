@@ -1,0 +1,200 @@
+{
+  "schema": "interview-answer",
+  "persona": "skeptic",
+  "question_id": "B7",
+  "round": 1,
+  "question": "Is the live-update contract complete for session state?",
+  "verdict": "refuted",
+  "verdict_detail": "Two refutations in one: (1) the as-written contract is NOT complete for session state — the question's premise is confirmed from the text; (2) CC48's recommended answer does not complete it — it is extra-textual, internally inconsistent (its reset machinery and its mandatory-snapshot rule cannot both be live in one native-EventSource client), leaves the snapshot-vs-frame merge unordered, and proposes an unsized slow-client cap that induces a reconnect livelock. Direction (snapshot-consistency for session state) is plausible but the answer as stated is rejected; residual semantics (sweep broadcast mode, frame payload shape, frame id) are UNRESOLVED because the document is silent.",
+  "answer_summary": "No. The stream multiplexes three named event types over a single cursor defined only for events rows (id = events.rowid), while session-status transitions are produced by derivation on insert + a 5s timer sweep using server-side liveness inputs a client can never replay or re-derive. The snapshot carries no per-session ordering token, prune moves the rowid floor with no stream interaction, and the only multi-client text is a budget, not a policy. CC48's patch adds mechanisms that appear nowhere in DESIGN.md and that contradict each other under the native EventSource semantics the design itself commits to.",
+  "claims": [
+    {
+      "id": "C1",
+      "text": "The stream multiplexes three named event types but defines exactly one cursor, and only for event rows: argus.session and argus.hello frames have no defined id, so rowid-based Last-Event-ID/?since resume can by construction replay only argus.event frames.",
+      "citations": [
+        {"path_line": "DESIGN.md:199", "snippet": "SSE: named events (event: argus.event / argus.session / argus.hello)"},
+        {"path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"},
+        {"path_line": "DESIGN.md:123", "snippet": "rowid = global stream cursor (SSE id)"}
+      ]
+    },
+    {
+      "id": "C2",
+      "text": "Session transitions can occur with zero event-row substrate: derivation runs on insert plus a 5s sweep, and both idle and done are entered by pure time passage (no new row exists to replay). Worse, the machine's inputs include CC registry liveness and PI heartbeat — server-side file-poll inputs — so a client cannot re-derive session state from replayed argus.event rows even in principle.",
+      "citations": [
+        {"path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep."},
+        {"path_line": "DESIGN.md:168", "snippet": "Inputs: events, CC registry liveness, PI heartbeat."},
+        {"path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s) but no events for >60s"},
+        {"path_line": "DESIGN.md:172", "snippet": "OR liveness source gone AND silence >5min"}
+      ]
+    },
+    {
+      "id": "C3",
+      "text": "The snapshot contract carries no per-session ordering token — max rowid orders event frames only. The schema already contains the needed token (sessions.status_changed_at) but neither the snapshot field list nor the stream contract exposes it.",
+      "citations": [
+        {"path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"},
+        {"path_line": "DESIGN.md:135", "snippet": "status_changed_at TEXT, attention_since TEXT,"}
+      ]
+    },
+    {
+      "id": "C4",
+      "text": "Session status is non-monotonic (error sticky until a later success; needs_you outranks everything on ties), so any unordered merge of a stale argus.session frame over a newer snapshot row can regress state and corrupt the fleet's attention ordering, which sorts by attention_since.",
+      "citations": [
+        {"path_line": "DESIGN.md:173", "snippet": "error is sticky until any later successful event"},
+        {"path_line": "DESIGN.md:174", "snippet": "Priority on ties: needs_you > error > working > idle > done."},
+        {"path_line": "DESIGN.md:224", "snippet": "needs_you cards: amber edge glow + sort-to-top by attention_since"}
+      ]
+    },
+    {
+      "id": "C5",
+      "text": "Prune deletes event rows (moving the rowid floor under live cursors) while keeping rollups; no section of the API or failure-modes text defines what the stream does when a presented cursor is below the retained floor.",
+      "citations": [
+        {"path_line": "DESIGN.md:153", "snippet": "delete events older than N days but keep session rollup rows forever"}
+      ]
+    },
+    {
+      "id": "C6",
+      "text": "The only multi-client statement in the document is a performance budget, not a policy: no per-client buffer bound, no eviction rule, no behavior for client 17, no reconnect guidance. The question's premise that no slow-client policy exists is confirmed.",
+      "citations": [
+        {"path_line": "DESIGN.md:297", "snippet": "SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit"}
+      ]
+    },
+    {
+      "id": "C7",
+      "text": "The design pins browser clients to native EventSource semantics — it explicitly reasons from EventSource's limitations for auth — and simultaneously declares every GET endpoint a first-class agent/script API. Any fix whose correctness depends on undocumented client-side discipline ('the client MUST refetch') fails the curl-able-consumer audience by construction.",
+      "citations": [
+        {"path_line": "DESIGN.md:213", "snippet": "SSE accepts `?token=` because EventSource cannot set headers"},
+        {"path_line": "DESIGN.md:17", "snippet": "every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts (curl-able)"},
+        {"path_line": "DESIGN.md:193", "snippet": "all GET endpoints are the in-harness agent API too"}
+      ]
+    }
+  ],
+  "refutations": [
+    {
+      "id": "R1",
+      "target": "CC48 (a) snapshot-on-every-(re)connect",
+      "text": "The snapshot-then-stream race is real and (a) does not close it. Between the /api/snapshot response and the stream being open, a sweep-only transition (idle from >60s silence, done from liveness-gone >5min) emits an argus.session frame the client is not yet connected to receive — and because no event row underlies that transition, reconnecting with ?since=<snapshot max_rowid> replays nothing that recovers it. If argus.session frames are edge-triggered (the document never says the sweep re-broadcasts unchanged state), a missed transition into done is missed permanently: done is terminal and no successor event need ever arrive. (a) sequences snapshot before frame-application; it says nothing about transitions that fire inside the gap.",
+      "citations": [
+        {"path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"},
+        {"path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"},
+        {"path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep."},
+        {"path_line": "DESIGN.md:172", "snippet": "OR liveness source gone AND silence >5min"}
+      ]
+    },
+    {
+      "id": "R2",
+      "target": "CC48 (a) — connect-first/buffer variant",
+      "text": "The obvious repair (open stream first, buffer frames, fetch snapshot, then drain) fails for lack of an ordering token: a buffered argus.session frame cannot be ordered against the snapshot's session row. Frames have no defined id (the cursor is events.rowid), the snapshot lists no per-session version, and CC48's hello carries only {max_rowid, reset} — max_rowid orders event frames, not session frames. With non-monotonic status, last-write-wins on an unordered channel can resurrect a cleared needs_you or clear a fresh one, breaking attention_since sorting. The fix-shaped token (status_changed_at) sits unused in the DDL; the recommended answer never deploys it.",
+      "citations": [
+        {"path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"},
+        {"path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"},
+        {"path_line": "DESIGN.md:135", "snippet": "status_changed_at TEXT, attention_since TEXT,"},
+        {"path_line": "DESIGN.md:173", "snippet": "error is sticky until any later successful event"},
+        {"path_line": "DESIGN.md:174", "snippet": "Priority on ties: needs_you > error > working > idle > done."}
+      ]
+    },
+    {
+      "id": "R3",
+      "target": "CC48 (a)+(b) jointly — EventSource auto-reconnect vs mandatory snapshot",
+      "text": "(a) and (b) cannot both be live in one client. The design commits to native browser EventSource (it justifies the ?token= exception by EventSource's header limitation). Native EventSource reconnects autonomously and presents Last-Event-ID itself; the page cannot interpose a snapshot before frame delivery resumes. To enforce (a), the client must close() and construct a NEW EventSource after each snapshot — but a fresh EventSource presents no Last-Event-ID, so resume must ride ?since=<just-fetched snapshot max_rowid>, which is by construction never older than the oldest retained rowid: (b)'s reset:true is unreachable dead code. Conversely, if the client relies on native auto-reconnect so Last-Event-ID flows and (b) can fire, (a)'s 'MUST refetch before applying frames' is unenforced — frames arrive immediately on resume. The answer specifies no client state machine resolving which model it means.",
+      "citations": [
+        {"path_line": "DESIGN.md:213", "snippet": "SSE accepts `?token=` because EventSource cannot set headers"},
+        {"path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"}
+      ]
+    },
+    {
+      "id": "R4",
+      "target": "CC48 (b) reset:true",
+      "text": "Reset detection covers only half the resume surface. The design exposes two resume parameters — Last-Event-ID AND ?since=<rowid> — and the answer defines staleness only for Last-Event-ID. Script and in-harness agent consumers (first-class per G6/§8) resuming with a ?since below the prune floor get undefined behavior: a silent partial replay from the post-prune floor with no reset signal. Prune is the very hazard the question cites, and (b) leaves the curl-able half of its blast radius uncontracted.",
+      "citations": [
+        {"path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"},
+        {"path_line": "DESIGN.md:153", "snippet": "delete events older than N days but keep session rollup rows forever"},
+        {"path_line": "DESIGN.md:17", "snippet": "every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts (curl-able)"},
+        {"path_line": "DESIGN.md:193", "snippet": "all GET endpoints are the in-harness agent API too"}
+      ]
+    },
+    {
+      "id": "R5",
+      "target": "CC48 (c) 1MB send-buffer cap — sizing",
+      "text": "1MB is not derivable from any figure in the design, and against the design's own numbers it is plausibly wrong in both directions. One event payload may carry up to ~32KB of text — 1MB is ~31 frames; ingest is budgeted at 2,000 events/s sustained and event storms are an expected operating mode. A consumer that stalls for under a second during a storm, or any consumer slower than the server's replay burst after a deep resume (hours offline), accumulates past 1MB, is closed, reconnects through the snapshot path, and receives a similar burst: a livelock loop with no backoff, jitter, or replay-chunking specified. Each loop iteration costs a full snapshot (sessions + counts + rollups) in the same single process that runs ingest, the tailer, and SSE — the slow-client policy converts one slow reader into repeated whole-deck load.",
+      "citations": [
+        {"path_line": "DESIGN.md:271", "snippet": "text fields ≤32,000 bytes, args ≤16,000, results ≤32,000, batch request ≤4MB"},
+        {"path_line": "DESIGN.md:296", "snippet": "Ingest sustained ≥2,000 events/s on dev hardware"},
+        {"path_line": "DESIGN.md:282", "snippet": "UI caps live buffer at 1,000 rows"},
+        {"path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"},
+        {"path_line": "DESIGN.md:317", "snippet": "Single-container design means tailer + ingest + SSE share one process"}
+      ]
+    },
+    {
+      "id": "R6",
+      "target": "CC48 (c) 1MB cap — signaling and admission",
+      "text": "The force-close is unsignalable to its target: any 'you were too slow, resync' advisory would have to be written through the very send buffer that is full, so to the client the close is indistinguishable from a network blip, and native EventSource retries on its default interval straight back into the same condition. The answer also leaves the ≤16-client figure as it found it — a budget labeled 'local reality', not an admission/eviction policy — so behavior at client 17 remains as unspecified after the fix as before it.",
+      "citations": [
+        {"path_line": "DESIGN.md:297", "snippet": "SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit"},
+        {"path_line": "DESIGN.md:213", "snippet": "SSE accepts `?token=` because EventSource cannot set headers"}
+      ]
+    },
+    {
+      "id": "R7",
+      "target": "CC48 (a) argus.hello {max_rowid, reset} — ordering and dual cursor authority",
+      "text": "hello's payload, wire position, and id are invented: the design names argus.hello and defines nothing about it. Putting max_rowid in hello creates a SECOND cursor authority alongside the snapshot's 'max rowid' with no precedence rule when they disagree (hello's value is captured at stream-accept, snapshot's at query time). The snapshot's internal atomicity is itself unspecified — if max rowid and the sessions/rollups are read in separate moments, since=max_rowid either re-delivers events already baked into the snapshot (duplicate rows in the Live Tail buffer; no client-side dedup key is specified anywhere in §9.2) or skips events the snapshot missed. The answer documents none of: hello-first ordering guarantee, hello id field, snapshot read-transaction atomicity, or which max_rowid wins.",
+      "citations": [
+        {"path_line": "DESIGN.md:199", "snippet": "SSE: named events (event: argus.event / argus.session / argus.hello)"},
+        {"path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"},
+        {"path_line": "DESIGN.md:225", "snippet": "above a virtualized event stream (tanstack-virtual)"}
+      ]
+    },
+    {
+      "id": "R8",
+      "target": "CC48's framing ('session state is snapshot-consistent, not replay-consistent')",
+      "text": "The defense is extra-textual and therefore concedes the question. Mandatory snapshot-before-frames, the hello payload, the oldest-retained-rowid check, and the 1MB cap appear nowhere in DESIGN.md — lines 199-202 are the entire stream contract, line 297 the entire multi-client text, line 153 the entire prune text. As written, the document advertises rowid resume on a stream that includes non-row frames with no carve-out. An answer that must invent four mechanisms to make the contract coherent is an admission that the artifact under grill is incomplete; the patch is a redesign proposal, not a description of the design.",
+      "citations": [
+        {"path_line": "DESIGN.md:199", "snippet": "SSE: named events (event: argus.event / argus.session / argus.hello)"},
+        {"path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"},
+        {"path_line": "DESIGN.md:297", "snippet": "SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit"},
+        {"path_line": "DESIGN.md:153", "snippet": "delete events older than N days but keep session rollup rows forever"}
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "O1",
+      "status": "UNRESOLVED",
+      "text": "Does the 5s sweep emit argus.session only on transition (edge-triggered) or re-broadcast unchanged state (self-healing)? The document is silent. Edge-triggered makes R1's loss windows permanent; self-healing introduces an unbudgeted periodic fan-out (sessions x clients / 5s) that §13 never prices — it budgets only per-event broadcast latency.",
+      "citations": [
+        {"path_line": "DESIGN.md:168", "snippet": "Evaluated on every event insert + 5s timer sweep."},
+        {"path_line": "DESIGN.md:297", "snippet": "SSE fan-out: ≤16 concurrent clients (local reality), event broadcast latency ≤50ms after commit"}
+      ]
+    },
+    {
+      "id": "O2",
+      "status": "UNRESOLVED",
+      "text": "argus.session payload shape — full session row or delta? A delta cannot materialize a session card absent from the bounded snapshot ('active + recent N'; N itself unspecified).",
+      "citations": [
+        {"path_line": "DESIGN.md:199", "snippet": "SSE: named events (event: argus.event / argus.session / argus.hello)"},
+        {"path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"}
+      ]
+    },
+    {
+      "id": "O3",
+      "status": "UNRESOLVED",
+      "text": "Do argus.session frames carry an SSE id field at all? If they stamp the current max rowid, a browser whose last received frame was a session frame auto-reconnects with a Last-Event-ID that may skip event rows it never applied; if they carry no id, they are by definition outside the resume contract — either way the contract text must say so.",
+      "citations": [
+        {"path_line": "DESIGN.md:200", "snippet": "id = events.rowid; supports Last-Event-ID and ?since=<rowid> resume;"}
+      ]
+    },
+    {
+      "id": "O4",
+      "status": "UNRESOLVED",
+      "text": "Is /api/snapshot computed in a single read transaction so that max rowid is exact with respect to the returned sessions/counts/rollups? Unstated; without it, since=max_rowid resume is approximate in both directions (R7).",
+      "citations": [
+        {"path_line": "DESIGN.md:202", "snippet": "fleet bootstrap: sessions (active + recent N), counts, today rollups, max rowid"}
+      ]
+    }
+  ],
+  "minimum_adequate_fix_sketch": "Not blessed, listed only to bound the gap: (1) per-session version (status_changed_at, server-clock) in BOTH snapshot session rows and argus.session frames, merge = ignore frame if frame.version <= known.version; (2) specify sweep broadcast semantics (edge-triggered + periodic keyframe every K sweeps, priced in §13); (3) one cursor authority (snapshot.max_rowid) captured atomically in the snapshot read transaction, hello reduced to {oldest_retained_rowid, reset}; (4) reset semantics defined for BOTH Last-Event-ID and ?since; (5) slow-client policy sized from §13 numbers with client backoff and a documented close reason; (6) client model stated explicitly (managed reconnect, ?since-based, native auto-reconnect disabled). Until those six are in the document, B7 remains open.",
+  "confidence": {
+    "contract_incomplete": 0.93,
+    "recommended_answer_insufficient_as_stated": 0.85,
+    "notes": "Incompleteness is direct from the text (C1-C7). The R3 dead-code argument assumes a single-client model per the design's own native-EventSource commitment (DESIGN.md:213); a custom client harness could dodge it, but no such harness is specified anywhere in the document."
+  }
+}

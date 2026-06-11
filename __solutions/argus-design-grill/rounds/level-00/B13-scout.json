@@ -1,0 +1,169 @@
+{
+  "persona": "scout",
+  "question_id": "B13",
+  "answer": "Mostly no — the document is explicit and repetitive about authority in ONE direction (Argus over the observed agents) and nearly silent in the other (callers over Argus), where it runs on an implicit single-principal model it never names. WHAT AUTHORITY STATEMENTS EXIST — (a) Argus→agents is explicitly bounded: non-goal 'never spawns, wraps, steers, or blocks agents' (20), agent data read through read-only mounts (13, 247), 'No HITL respond-back' in v1 (23), and all control-plane authority explicitly deferred to Phase 2 (D-A respond-back, D-H PI RPC steer/abort/fork, 307); (b) the high-authority host-side operations are human-gated: installers are 'USER actions; nothing in start.bat touches agent configs' (259), write only after backup + unified diff + '--yes' or interactive Y confirm (61); teardown.bat requires a choice /C YN confirm and announces 'DESTROYS event history' (257), and 12.7 names it 'the only intentional destroyer' (285); clean.bat is NO-confirm but scoped to rebuildables (256); (c) caller authentication is exactly one optional shared secret: 'if ARGUS_TOKEN env set, ALL non-healthz endpoints require header X-Argus-Token … Default (loopback-only publish): token off' (213), 'no account system; optional shared token' (269), loopback-only publish (47), remote access only via tunnel (269); (d) agents are granted API access EXPLICITLY but read-scoped, twice: G6 'every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts' (17) and the §8 header 'all GET endpoints are the in-harness agent API too' (193); (e) emitters are self-limited by their own contracts — the shim 'never logs, never writes files, never reads anything but stdin' (59), the extension fire-and-forgets batches to one ingest URL (66). WHAT IS GENUINELY ABSENT — (1) any authority matrix or caller-class model: with 'no accounts' (21, 269) and one token gating ALL non-healthz endpoints uniformly (213), the design cannot distinguish human from agent from script; (2) in the SHIPPED DEFAULT (token off, 213/263) every mutation surface — PUT /api/pricing/:pattern (208), POST /api/admin/prune (211), and three POST ingest paths including an explicitly 'generic/demo/third-agent' one (196–198) — is open to any loopback process, including the observed agents themselves; the '(auth-gated)' annotations add no mechanism beyond 213's conditional blanket rule; (3) nothing authenticates ingest origin: envelope source is client-asserted (89), so a fabricated permission_decision/tool_end clears a needs_you card and fabricated error events stick an error state (169, 173) — the attention queue the human operates from is writable by any local caller, and no text addresses event authenticity (the stated ingest controls — Zod validation, byte caps, scrubber, backpressure — are content/robustness controls, not authority controls); (4) the v1 prune actor is unstated: the 'Prune now' maintenance endpoint ships in v1 (153, 211) while the retention/pruning UI is explicitly Phase-2 D-J (307) and Settings names only Pricing (186), so who/what invokes prune in v1 (human curl? script?) has no answer; (5) UI bearer mechanics are unstated: when the token is on, how the browser UI obtains/stores it is never described — 213 covers only the SSE ?token= exception; (6) backfill beyond the tail window is 'an explicit maintenance action' (286) with no endpoint in §8, no actor, no gate; (7) ARGUS_DEMO '(0; enables /api/ingest demo acceptance marker)' (263) leaves ambiguous what the marker gates — whether the generic third-agent write path (198) is open when the flag is 0 is undefined; (8) env-level decisions (capture default ON vs ARGUS_REDACT_CONTENT, retention, token, CORS widening — 271, 153, 263, 214) belong implicitly to whoever edits .env/compose; 11.3's '(single-dev machine, loopback)' justification (271) is the closest the document comes to naming its actual authority model — one human owns the host, therefore owns everything — but it is assumed, never stated. On CC48's recommended §8.1 matrix: it is the right fix shape but almost entirely NEW text, and one cell is unimplementable under the mechanism as specified — because the single token is required uniformly by ALL non-healthz endpoints (213), any agent exercising its granted GET access under a token-enabled deployment necessarily holds the same credential that unlocks PUT/prune; 'human-only mutations' plus 'agents GET-only' requires a new mechanism (scoped or second token, endpoint classes), not just a documentation pass. One internal tension is also worth surfacing: 12.7's 'only intentional destroyer' claim (285) coexists with a prune endpoint that intentionally deletes events older than N days (153, 211) under a weaker, conditional gate.",
+  "claims": [
+    {
+      "claim": "There is no unified authority model: caller authentication is exactly one optional shared token, off by default, with no accounts and no caller classes — so 'who is authorized' in the shipped default reduces to 'any process that can reach the loopback port'.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "- Auth: if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." },
+        { "path_line": "DESIGN.md:269", "snippet": "no account system; optional shared token (§8)" },
+        { "path_line": "DESIGN.md:21", "snippet": "NOT a SaaS: no accounts, no cloud." },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_TOKEN` (off)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Agent access to the API IS explicitly granted, twice, and both grants are read-scoped: G6 grants 'every read' to agents/scripts and §8's header declares the GET endpoints the agent API — descriptive scoping only, with no enforcement mechanism anywhere that distinguishes an agent caller from a human caller.",
+      "evidence": [
+        { "path_line": "DESIGN.md:17", "snippet": "- G6: In-harness: every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts (curl-able)." },
+        { "path_line": "DESIGN.md:193", "snippet": "## 8. API surface (all JSON; all GET endpoints are the in-harness agent API too)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Mutation surfaces exist (pricing PUT, admin prune, three ingest POSTs including an explicitly generic third-agent path) and their only stated gate is the same token that gates everything; with the documented default of token off, all of them are open to any loopback caller — the text never states that mutations are human-only.",
+      "evidence": [
+        { "path_line": "DESIGN.md:208", "snippet": "GET  /api/pricing        + PUT /api/pricing/:pattern (auth-gated when token enabled)" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" },
+        { "path_line": "DESIGN.md:198", "snippet": "POST /api/ingest         canonical envelope(s) — generic/demo/third-agent path" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The '(auth-gated)' annotations add no mechanism beyond §8's blanket conditional rule and are themselves inconsistent in wording: 208 is qualified 'when token enabled' while 211 is bare '(auth-gated)' — under 213 both reduce to 'unauthenticated when token is off (the default)'; if prune was intended to be always-gated, no always-on mechanism is specified.",
+      "evidence": [
+        { "path_line": "DESIGN.md:208", "snippet": "(auth-gated when token enabled)" },
+        { "path_line": "DESIGN.md:211", "snippet": "?days= (auth-gated)" },
+        { "path_line": "DESIGN.md:213", "snippet": "if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The Argus→agents authority direction IS explicit and tightly bounded: a non-goal forbids spawning/wrapping/steering/blocking, agent data is read through read-only mounts, v1 has no HITL respond-back, and every control-plane capability (respond-back, steer/abort/fork) is explicitly deferred to Phase 2.",
+      "evidence": [
+        { "path_line": "DESIGN.md:20", "snippet": "- NOT an orchestrator: Argus never spawns, wraps, steers, or blocks agents (the omnara postmortem rule: observe, don't wrap)." },
+        { "path_line": "DESIGN.md:13", "snippet": "the deck shows history + liveness by reading agent data dirs through read-only mounts" },
+        { "path_line": "DESIGN.md:247", "snippet": "volumes: `argus-data:/data`, `${ARGUS_CLAUDE_DIR}:/host/claude:ro`, `${ARGUS_PI_DIR}:/host/pi:ro`" },
+        { "path_line": "DESIGN.md:23", "snippet": "- No HITL respond-back, no OTLP ingest, no alert push in v1 (Phase-2 list in §14)." },
+        { "path_line": "DESIGN.md:307", "snippet": "D-H PI RPC control plane (steer/abort/fork)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "High-authority HOST-side operations are explicitly human-gated: push integrations are 'installed by the user', the installers are labeled 'USER actions' with start.bat barred from touching agent configs, installs write only after backup + diff + explicit confirm, and the destructive teardown requires an interactive choice confirm.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "Push integrations (CC hooks, PI extension) are optional upgrades installed by the user via shipped installers." },
+        { "path_line": "DESIGN.md:259", "snippet": "These are USER actions; nothing in start.bat touches agent configs." },
+        { "path_line": "DESIGN.md:61", "snippet": "(3) prints a unified diff and writes only on `--yes` or interactive Y confirm;" },
+        { "path_line": "DESIGN.md:257", "snippet": "- `teardown.bat` — `choice /C YN` confirm → `docker compose down -v --rmi all` (DESTROYS event history; says so)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Emitter authority is self-limited only by the emitters' OWN contracts (shim writes nothing and reads only stdin; extension fire-and-forgets batches to the ingest URL); the server side imposes no matching restriction — nothing authenticates that ingest traffic originates from the shim or extension, and the envelope's source field is client-asserted.",
+      "evidence": [
+        { "path_line": "DESIGN.md:59", "snippet": "The shim never logs, never writes files, never reads anything but stdin." },
+        { "path_line": "DESIGN.md:66", "snippet": "- Delivery: in-memory queue, batch ≤50 events or 500ms, `fetch POST http://127.0.0.1:27487/api/ingest/pi` fire-and-forget with 2s abort" },
+        { "path_line": "DESIGN.md:89", "snippet": "\"source\": \"cc\" | \"pi\"," },
+        { "path_line": "DESIGN.md:196", "snippet": "POST /api/ingest/cc      hook/shim envelope-or-raw-hook-stdin (server wraps raw)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The ingest-authority gap is operationally load-bearing, not theoretical: the status machine derives needs_you and error from ingested events, so with the default token off any loopback process can POST a permission_decision/tool_end that clears a needs_you card, or an error burst that sticks an error state — the attention queue the human operates from is writable by any local caller, and no text addresses event authenticity or spoofing.",
+      "evidence": [
+        { "path_line": "DESIGN.md:169", "snippet": "- → needs_you: permission_request with no matching permission_decision/tool_end for the same call_id yet;" },
+        { "path_line": "DESIGN.md:173", "snippet": "- → error: tool_end(status=error) burst (≥3 in 60s) or terminal API-error event; error is sticky until any later successful event." },
+        { "path_line": "DESIGN.md:198", "snippet": "POST /api/ingest         canonical envelope(s) — generic/demo/third-agent path" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "Env-level operational decisions — capture-vs-redact, retention, token enablement, CORS widening, demo mode — are assigned to no named principal; they belong implicitly to whoever edits .env/compose, and 11.3's parenthetical '(single-dev machine, loopback)' is the closest the document comes to stating its actual (single-principal) authority model.",
+      "evidence": [
+        { "path_line": "DESIGN.md:271", "snippet": "- 11.3 Content policy: full local capture ON by default (single-dev machine, loopback)" },
+        { "path_line": "DESIGN.md:271", "snippet": "`ARGUS_REDACT_CONTENT=1` switches ingest to metadata-only (drops prompt/content/args bodies, keeps names/counts/hashes)" },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_TOKEN` (off) · `ARGUS_CLAUDE_DIR` / `ARGUS_PI_DIR` (mount sources) · `ARGUS_TAIL_WINDOW_DAYS` (30) · `ARGUS_RETENTION_DAYS` (off)" },
+        { "path_line": "DESIGN.md:214", "snippet": "`ARGUS_CORS_ORIGIN` env to widen deliberately" },
+        { "path_line": "DESIGN.md:247", "snippet": "`.env` ships with this machine's values" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The v1 prune decision has an endpoint but no stated actor or interface: the 'Prune now' maintenance endpoint and POST /api/admin/prune ship in v1, while the retention/pruning UI is explicitly deferred to Phase 2 (D-J) and the only named Settings function is Pricing — so who or what invokes prune in v1 is unwritten.",
+      "evidence": [
+        { "path_line": "DESIGN.md:153", "snippet": "`ARGUS_RETENTION_DAYS` env + \"Prune now\" maintenance endpoint delete events older than N days but keep session rollup rows forever" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" },
+        { "path_line": "DESIGN.md:307", "snippet": "D-J retention/pruning UI" },
+        { "path_line": "DESIGN.md:186", "snippet": "editable in the UI (Settings → Pricing); every edit bumps `updated_at` and recomputation is on-demand (button), never silent" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Internal tension on destructive authority: 12.7 declares teardown.bat 'the only intentional destroyer', yet the prune endpoint intentionally deletes events older than N days — two intentional deleters with asymmetric gates (interactive choice-confirm batch file vs an HTTP endpoint whose gate is conditional on a non-default token).",
+      "evidence": [
+        { "path_line": "DESIGN.md:285", "snippet": "teardown.bat is the only intentional destroyer and says so" },
+        { "path_line": "DESIGN.md:153", "snippet": "delete events older than N days but keep session rollup rows forever" },
+        { "path_line": "DESIGN.md:257", "snippet": "`choice /C YN` confirm" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The generic write path's gating is ambiguous: /api/ingest is labeled 'generic/demo/third-agent path', seed-demo.bat POSTs to it, and ARGUS_DEMO defaults to 0 while 'enabl[ing] /api/ingest demo acceptance marker' — what the marker gates is unstated, so whether third-agent ingest is open, marked, or rejected when ARGUS_DEMO=0 cannot be determined from the text.",
+      "evidence": [
+        { "path_line": "DESIGN.md:198", "snippet": "POST /api/ingest         canonical envelope(s) — generic/demo/third-agent path" },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_DEMO` (0; enables /api/ingest demo acceptance marker)" },
+        { "path_line": "DESIGN.md:258", "snippet": "- `seed-demo.bat` — POSTs a scripted demo fleet" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Two further authority touchpoints are named without an authority story: UI bearer mechanics (how the browser UI obtains/stores the token when enabled is unstated — 213 specifies only the SSE ?token= exception) and the beyond-window backfill, which is 'an explicit maintenance action' with no endpoint in §8, no actor, and no gate.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "(SSE accepts `?token=` because EventSource cannot set headers; documented as the one query-param exception)" },
+        { "path_line": "DESIGN.md:286", "snippet": "backfill beyond window is an explicit maintenance action with progress reporting" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "'Operational decisions' is read as the union the question premise names plus the document's own decision surfaces: install/uninstall integrations (§3.1/§10.2), start/stop/clean/teardown, prune/retention (DESIGN.md:153, 211), pricing edits (DESIGN.md:186, 208), capture/redaction (DESIGN.md:271), token/CORS/demo env switches (DESIGN.md:263, 214), and backfill (DESIGN.md:286).",
+    "Agents are treated as capable HTTP clients of the loopback port because the design itself advertises curl-ability to 'agents/scripts' (DESIGN.md:17); whether a given agent harness would permit such calls is outside the document.",
+    "The '(auth-gated)' annotations (DESIGN.md:208, 211) are interpreted under §8's auth bullet (DESIGN.md:213) because no other authentication mechanism appears anywhere in the document.",
+    "'USER actions' (DESIGN.md:259) is read as a human-operator designation for the batch installers, consistent with G2's 'installed by the user' (DESIGN.md:13); the document never defines 'USER'.",
+    "CC48's proposed §8.1 matrix cells are checked against the text as-is; judgments about what a token COULD be made to do beyond DESIGN.md:213's described behavior are flagged as requiring new mechanism rather than asserted as fact."
+  ],
+  "refutations": [
+    "Premise precision: 'exposes the UI/API to both humans and agents (17, 193)' — both cited grants are READ-scoped ('every read the UI performs', DESIGN.md:17; 'all GET endpoints are the in-harness agent API', DESIGN.md:193); agent exposure to the MUTATION surface is a consequence of mechanism defaults (loopback publish + token off, DESIGN.md:47, 213), not of any textual grant — the distinction matters because the fix for a granted capability (revoke/scope it) differs from the fix for an unconsidered one (decide it).",
+    "CC48 overstatement: the recommended answer is framed as mapping 'what authority statements DO exist', but the §8.1 matrix it lands on is almost entirely NEW normative content — no matrix exists, 'human-only mutations' appears nowhere, and 'agents GET-only' exists only as the descriptive scoping of DESIGN.md:17/193 with no enforcement; only the token (DESIGN.md:213), 'USER actions' (DESIGN.md:259), and loopback (DESIGN.md:47, 269) legs exist today.",
+    "CC48 mechanism gap: the matrix cell 'human-only mutations via token' + 'agents GET-only' is unimplementable with the token AS SPECIFIED — DESIGN.md:213 requires the single shared token uniformly for 'ALL non-healthz endpoints', so under a token-enabled deployment any agent exercising its granted GET access holds the exact credential that unlocks PUT /api/pricing and POST /api/admin/prune (DESIGN.md:208, 211); enforcing the matrix requires a second/scoped credential or endpoint-class mechanism the document does not contain.",
+    "CC48 'emitters ingest-append only' is half-true as a description of existing text: the emitters' own contracts are append-only POSTs (DESIGN.md:59, 66), but no server-side rule confines emitter-class callers to ingest endpoints, and ingest origin is unauthenticated — source is a client-asserted envelope field (DESIGN.md:89) and /api/ingest is explicitly a 'generic/demo/third-agent path' (DESIGN.md:198).",
+    "Premise nuance on 'capture defaults (271)': the capture decision is not absent — DESIGN.md:271 states the default, its justification '(single-dev machine, loopback)', and the switch (`ARGUS_REDACT_CONTENT=1`); what is absent is only WHO is authorized to flip it (implicitly the .env editor, DESIGN.md:247, 263) — a narrower gap than an undecided default."
+  ],
+  "follow_up_questions": [
+    "Is the intended §8.1 matrix enforceable with ONE shared token given DESIGN.md:213 requires it for ALL non-healthz endpoints — or does v1 need a second mutation-scoped credential (or admin-endpoint class) so 'agents GET-only' survives token-enabled deployments?",
+    "Is POST /api/ingest (DESIGN.md:198) accepted when ARGUS_DEMO=0, and what exactly does the 'demo acceptance marker' (DESIGN.md:263) gate — acceptance, labeling, or nothing?",
+    "Who invokes POST /api/admin/prune in v1 (DESIGN.md:211) given D-J defers the pruning UI (DESIGN.md:307) — and is its bare '(auth-gated)' meant to be unconditional (e.g., prune refuses to run when no token is set), unlike 208's 'when token enabled'?",
+    "Should ingest authenticate emitters — e.g., a per-install secret minted by the installers and recorded in meta's 'install ids' (DESIGN.md:149) — so fabricated permission_decision/tool_end/error events cannot rewrite fleet status (DESIGN.md:169, 173)?",
+    "When ARGUS_TOKEN is set, how does the human supply the token to the browser UI and where is it stored (prompt, localStorage, cookie) — and does the UI then count as a distinct principal or merely a bearer (DESIGN.md:213)?",
+    "Is the single-principal assumption ('single-dev machine, loopback', DESIGN.md:271) normative — i.e., are other local processes (including the observed agents) explicitly inside or outside the threat model for mutation endpoints?",
+    "What interface and gate does the beyond-window backfill action use (DESIGN.md:286) — a §8 endpoint, a batch file, or a container exec — and who is authorized to run it?",
+    "For Phase 2 D-A respond-back and D-H steer/abort/fork (DESIGN.md:307): will the authority model be designed BEFORE those land, since they convert Argus from observer to actor and invalidate the 'observe, don't wrap' boundary (DESIGN.md:20) that currently does the heavy lifting?"
+  ],
+  "open_unknowns": [
+    "Whether any caller class (human, agent, script) is prohibited from the mutation endpoints (DESIGN.md:196–198, 208, 211) in the default token-off deployment — the text contains no statement either way.",
+    "Any caller-identity or role mechanism beyond the single shared token (DESIGN.md:213, 269) — roles, scopes, and per-client credentials appear nowhere.",
+    "The semantics of ARGUS_DEMO's 'demo acceptance marker' (DESIGN.md:263) and whether /api/ingest's third-agent role (DESIGN.md:198) is gated by it.",
+    "The v1 actor and interface for prune (DESIGN.md:153, 211) ahead of the Phase-2 pruning UI (DESIGN.md:307), and whether '(auth-gated)' on 211 differs in intent from 208's conditional phrasing.",
+    "How the UI acquires and stores the token when ARGUS_TOKEN is enabled (DESIGN.md:213) — no login or token-entry surface is described anywhere in §9.",
+    "The interface, gate, and authorized actor for beyond-window backfill (DESIGN.md:286) — absent from the §8 endpoint list.",
+    "Whether meta's 'install ids' (DESIGN.md:149) have any authority function (e.g., emitter authentication) — they are never referenced by any auth statement.",
+    "Whether agents driving the UI or API under a token-enabled deployment are intended to receive the token at all — the document never says who the token is FOR, only what it gates (DESIGN.md:213).",
+    "The authority model for Phase-2 control-plane features (D-A, D-H, DESIGN.md:307) — no seeds exist for who may respond, steer, abort, or fork."
+  ]
+}

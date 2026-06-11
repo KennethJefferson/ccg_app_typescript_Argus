@@ -1,0 +1,365 @@
+{
+  "schema": "interview-answer",
+  "persona": "skeptic",
+  "question_id": "B3",
+  "branch": "B3",
+  "round": 1,
+  "level": 0,
+  "question": "Is the cost engine (§7) self-contained and falsifiable?",
+  "verdict": "UNRESOLVED",
+  "answer_summary": "NO on self-containment, and only ~one-quarter falsifiable: the doc's sole falsification instrument is a single $0.01 block-cost parity assertion against an unversioned external tool, covering exactly one of the engine's four promised outputs (block cost; not burn, not projection, not PI-reported dollars) and neither of its two failure-prone inputs (pattern matching, entry-set selection). CC48's recommended patch is the right GENRE of fix but is rejected as specified: (a) re-asserts equivalence to ccusage without vendoring the semantics it claims to match — the original defect restated as a fix; (d) invents burn/projection formulas with an undefined 'elapsed' base, a divide-by-near-zero degeneracy, and no fixture coverage; (b) pins a version but not the pricing snapshot, invocation flags, or timezone, and silently shrinks G4's unqualified parity claim; (c) longest-prefix matching converts the silent-$0 failure into a silent-WRONG-dollars failure for suffix-variant model ids (the doc's own [1m] class) and requires schema states (unpriced provenance, provider scoping, tier/TTL rates) that neither the envelope nor the DDL can represent. The branch cannot close on this answer.",
+  "claims": [
+    {
+      "id": "C1",
+      "claim": "Confirmed: the 5h-block contract states only the floor rule and delegates everything else (entry eligibility, gap handling, boundary inclusivity, timezone basis) to an external, unversioned reference. 'Published semantics' is not quoted, versioned, or vendored anywhere in the document, so two conforming implementations can disagree on every block boundary while both satisfying §7.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "blocks are 5-hour windows floored to the start of the hour of first activity, matching ccusage's published semantics"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C2",
+      "claim": "Confirmed: 'pattern' never receives matching semantics anywhere in the document. The DDL defines it only as a primary key, §7 says only seeded/editable, and §8 uses it as a URL token. No unknown-model behavior is defined; a model id absent from the table has unspecified cost (0? NULL? error?).",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:146",
+          "snippet": "model_pricing(pattern TEXT PRIMARY KEY, in_per_mtok REAL, out_per_mtok REAL,"
+        },
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "CC: compute from usage tokens × `model_pricing` (cost_source=computed)"
+        },
+        {
+          "path_line": "DESIGN.md:208",
+          "snippet": "PUT /api/pricing/:pattern (auth-gated when token enabled)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C3",
+      "claim": "Confirmed: burn rate, projection, and resets_at are promised twice (API and UI) and defined zero times. The endpoint line and the Usage-card line are the only occurrences; no formula, no input window, no degenerate-case behavior.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:207",
+          "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at"
+        },
+        {
+          "path_line": "DESIGN.md:231",
+          "snippet": "plus the 5h-block card: current block spend, $/h burn, projected end-of-block, resets-at countdown"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C4",
+      "claim": "The engine's entire test surface is one assertion: ccusage parity within $0.01 on a vendored corpus, listed in verify.bat. That covers only the CC-computed block-cost path. The PI-reported path, the unknown-model path, burn, projection, and resets_at have no named test anywhere in the document.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01"
+        },
+        {
+          "path_line": "DESIGN.md:260",
+          "snippet": "runs the test suite (unit + ccusage parity fixture + a headless smoke"
+        },
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "PI: trust `usage.cost.total` from the runtime (cost_source=reported)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C5",
+      "claim": "The document concedes the dependency itself, and its mitigation list is partially circular: the editable pricing table appears as both the correctness root (the risk) and one of its own mitigations.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:314",
+          "snippet": "correctness depends on the pricing table; mitigations: ccusage parity fixture, provenance labels, editable table"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "C6",
+      "claim": "The provenance vocabulary is closed at reported|computed|null in the envelope, so the trust-labeling system G4 relies on cannot express the failure states any matching algorithm creates (unpriced, wrong-row-matched, partially-priced). G4 promises a provenance label on EVERY dollar figure; the schema has no value for 'this dollar figure is untrustworthy'.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:103",
+          "snippet": "\"cost_source\": \"reported|computed|null\""
+        },
+        {
+          "path_line": "DESIGN.md:15",
+          "snippet": "cache-class-correct pricing, ccusage-parity 5h-block math, provenance label (reported/computed) on every dollar figure"
+        }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "refutations": [
+    {
+      "id": "R1",
+      "target": "CC48.a",
+      "severity": "major",
+      "refutation": "'Floor-to-the-hour' still has no timezone/epoch basis — the exact underspecification of the original sentence survives the fix verbatim. Local-hour floor and UTC-hour floor coincide only in whole-hour-offset timezones; on UTC+05:30 they disagree by 30 minutes on every block boundary. A parity fixture executed on this machine's timezone cannot distinguish the two readings, so the fix is unfalsifiable on exactly the axis it leaves open. Closing requires the doc to state the basis (e.g. 'floor in UTC epoch hours') and the fixture to pin TZ to a half-hour-offset zone.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "floored to the start of the hour of first activity"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R2",
+      "target": "CC48.a",
+      "severity": "blocker",
+      "refutation": "'First usage event' and block SCOPE are undefined. Which kinds open a block — CC assistant_message rows with usage, PI message_end usage, zero-token usage rows, error rows? And are blocks per-source or global? The envelope is multi-provider and PI dollars are runtime-reported: if /api/blocks aggregates CC+PI, 'resets_at' corresponds to no provider's actual window for non-Anthropic PI traffic; if blocks are CC-only, the Usage card's block spend silently excludes PI dollars with no marker. Either reading changes every number the endpoint returns, and the fix selects neither.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:207",
+          "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at"
+        },
+        {
+          "path_line": "DESIGN.md:100",
+          "snippet": "\"provider\": \"anthropic | openai | … | null (PI multi-provider)\""
+        },
+        {
+          "path_line": "DESIGN.md:113",
+          "snippet": "assistant lines→assistant_message (usage attached"
+        },
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "Per-turn metrics from `message_end.usage`"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R3",
+      "target": "CC48.a",
+      "severity": "blocker",
+      "refutation": "The proposed algorithm's equivalence to ccusage is ASSERTED, not established — which is the original defect restated as its own fix. The reference is unversioned and unquoted in the doc, so 'events land in the open block if ts < block end' is an unverifiable paraphrase; nothing in-document settles boundary inclusivity, inter-entry gap closure, or gap-block emission. Worse, parity depends on both tools selecting the SAME ENTRY SET from the corpus before any block math runs, and Argus's entry-selection identities are Argus-specific (sha1 of source/session/line, plus session-scoped enrichment keys); the doc states no corpus-content requirements for the fixture, so a corpus free of duplicate/resumed-session shapes can pass while real-world entry selection diverges. Equivalence is undecidable from the document; only vendoring the reference semantics (algorithm text or reference implementation) into the repo makes the claim checkable. Default: UNRESOLVED.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "matching ccusage's published semantics"
+        },
+        {
+          "path_line": "DESIGN.md:160",
+          "snippet": "event_id = sha1(source ∥ session_id ∥ file_line_uuid-or-offset)"
+        },
+        {
+          "path_line": "DESIGN.md:161",
+          "snippet": "tokens/cost are computed ONLY from enrichment-deduped rows, so money/usage figures never double-count"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R4",
+      "target": "CC48.d",
+      "severity": "major",
+      "refutation": "'burn = block_spend / elapsed_block_hours' leaves 'elapsed' undefined over three plausible bases (floored block start → now; first usage event → now; first → last event), each yielding a different number. Under the floored-start reading the formula is mechanically broken by the doc's own floor rule: the block start precedes first activity by up to 59 minutes by construction, so a session whose first event lands at :59 shows burn understated by up to ~60x (one minute of spend divided by ~one hour); and a query seconds after a block opens at :00 divides by ~zero with no guard, spiking burn/projection to absurdity. The fix specifies no base, no guard, and no idle-decay semantics.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "floored to the start of the hour of first activity"
+        },
+        {
+          "path_line": "DESIGN.md:207",
+          "snippet": "burn rate $/h, projected, resets_at"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R5",
+      "target": "CC48.d",
+      "severity": "major",
+      "refutation": "'projected = burn × 5h' is unfalsifiable as offered and behaviorally suspect: the parity fixture's acceptance criterion is block COST agreement only, so the two headline numbers /api/blocks adds beyond spend (burn, projected) remain untested even after the fix — there is no in-document ground truth to check the formula against, and no golden-value fixture is proposed. The formula itself reduces to projected = spend × (5 / elapsed): a linear extrapolation through the floored origin whose projection converges to current spend as the block ages regardless of recent activity, and which inherits R4's 60x bias early in a block. Accepting (d) closes the 'no computation defined' finding with a computation that is still untested and unsourced.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "must agree within $0.01"
+        },
+        {
+          "path_line": "DESIGN.md:231",
+          "snippet": "$/h burn, projected end-of-block, resets-at countdown"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R6",
+      "target": "CC48.b",
+      "severity": "major",
+      "refutation": "Version pinning is necessary but insufficient, and it quietly rewrites a goal. The doc as written runs the live CLI at test time ('same JSONL corpus run through ccusage CLI ... part of CI'); if that CLI resolves pricing data at runtime or its default cost-mode/flags change behavior, output varies over time even at a pinned version — determinism requires pinning version AND pricing snapshot AND invocation flags AND timezone env, or replacing the live run with committed expected output (in which case the §7 sentence is false as written and must be rewritten). And once pinned, G4's unqualified 'ccusage-parity' becomes 'parity with vX at snapshot T' — a strictly weaker user-facing claim that the fix does not propagate to G4 or the UI provenance labels. CC48's (b) names exactly one of these four pins.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "(test is part of CI/`verify.bat`, with the fixture vendored)"
+        },
+        {
+          "path_line": "DESIGN.md:15",
+          "snippet": "ccusage-parity 5h-block math"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R7",
+      "target": "CC48.c",
+      "severity": "blocker",
+      "refutation": "Longest-prefix matching manufactures a silent WRONG-dollars channel that is strictly worse than the silent-$0 failure it kills. The design itself treats '[1m]' as a semantically distinct model-id SUFFIX (different context window, hence plausibly different rates per the doc's own tiering of windows); under longest-prefix, '<base>[1m]' traffic matches the '<base>' row whenever the vendored snapshot lacks a dedicated variant entry, producing cost_source=computed from the wrong row. The proposed 'unpriced' counter never fires — a match occurred — so the failure is invisible by construction AND labeled trustworthy by the provenance system. 'Never silently $0' is the wrong invariant; the needed one is 'never silently the wrong rate', which prefix matching cannot provide. Suffix-bearing ids must hard-fail to unpriced unless an exact variant row exists.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:177",
+          "snippet": "`[1m]` model-id suffix → 1,000,000; default 200,000"
+        },
+        {
+          "path_line": "DESIGN.md:146",
+          "snippet": "model_pricing(pattern TEXT PRIMARY KEY, in_per_mtok REAL, out_per_mtok REAL,"
+        },
+        {
+          "path_line": "DESIGN.md:15",
+          "snippet": "provenance label (reported/computed) on every dollar figure"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R8",
+      "target": "CC48.c",
+      "severity": "blocker",
+      "refutation": "The schemas cannot carry the fix as proposed. (1) cost_source is a closed enum reported|computed|null — the 'unpriced' badge has no envelope or column representation, so (c) requires a schema_version/DDL change it never names. (2) model_pricing has no provider column while the envelope is explicitly multi-provider — a single global pattern namespace cannot price same-named models from different providers, so the matching algorithm's key is wrong before any prefix logic runs. (3) Rows are flat per-class rates: intra-model tiering (rates that vary with prompt size or cache TTL class) is unrepresentable, and the envelope hard-codes exactly four usage buckets, so any pricing reality with more cache classes than buckets is unrepresentable END-TO-END — 'cache-class-correct pricing' is then unfalsifiable-by-schema: the doc never enumerates the vendored snapshot's rate classes, and a 4-bucket fixture corpus can never expose the gap. The same undefined lookup also feeds the context gauge (model_pricing.context_window), so matching ambiguity corrupts a second subsystem the fix doesn't mention.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:103",
+          "snippet": "\"cost_source\": \"reported|computed|null\""
+        },
+        {
+          "path_line": "DESIGN.md:100",
+          "snippet": "\"provider\": \"anthropic | openai | … | null (PI multi-provider)\""
+        },
+        {
+          "path_line": "DESIGN.md:147",
+          "snippet": "cache_r_per_mtok REAL, cache_w_per_mtok REAL, context_window INT, updated_at TEXT);"
+        },
+        {
+          "path_line": "DESIGN.md:102",
+          "snippet": "\"usage\": { \"input\": 0, \"output\": 0, \"cache_read\": 0, \"cache_write\": 0,"
+        },
+        {
+          "path_line": "DESIGN.md:187",
+          "snippet": "Cache classes priced separately (cache_read ≈ 10x cheaper than input; cache_write at its own rate). Any UI total displays the 4-way split on hover."
+        },
+        {
+          "path_line": "DESIGN.md:177",
+          "snippet": "`context_window` from model map (model_pricing.context_window;"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R9",
+      "target": "CC48.c",
+      "severity": "major",
+      "refutation": "The user-editable table defeats the NULL safety net under prefix semantics. PUT /api/pricing/:pattern plus 'editable in the UI' lets one broad row (pattern 'claude') prefix-capture every present AND future unknown model, converting would-be-unpriced rows into wrongly-priced ones permanently; no precedence, validation, or breadth-warning rules are specified for user-entered patterns. The recompute button then propagates the wrong row across history — 'never silent' governs the trigger, not correctness. (c) is only safe with exact-id-only user rows or an explicit, displayed precedence model.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:208",
+          "snippet": "PUT /api/pricing/:pattern (auth-gated when token enabled)"
+        },
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "editable in the UI (Settings → Pricing)"
+        },
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "recomputation is on-demand (button), never silent"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R10",
+      "target": "CC48.c",
+      "severity": "major",
+      "refutation": "cost=NULL ripples into every aggregate with undefined semantics. Session rollups, usage tabs, and block spend all sum cost_usd; SQL SUM skips NULLs, so unpriced events silently VANISH from displayed dollar totals — per-event 'never silently $0' becomes per-aggregate 'silently missing dollars'. The proposed Status-page counter is detached from the figures it qualifies: G4 puts the provenance label 'on every dollar figure', so each displayed total that summed over unpriced rows needs an inline incompleteness marker, plus defined behavior for partially-priced rows (rate present for input/output but not a cache class). (c) defines none of this.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:138",
+          "snippet": "tok_in INT, tok_out INT, tok_cache_r INT, tok_cache_w INT, cost_usd REAL,"
+        },
+        {
+          "path_line": "DESIGN.md:15",
+          "snippet": "provenance label (reported/computed) on every dollar figure"
+        },
+        {
+          "path_line": "DESIGN.md:231",
+          "snippet": "4-up stats (Total cost / Sessions / Tokens / Avg per session)"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R11",
+      "target": "CC48.b",
+      "severity": "major",
+      "refutation": "The $0.01 tolerance is unspecified in granularity and unsound at both readings. Per-corpus-total, it is tighter than floating-point summation-order noise on a large corpus; per-block, it permits compounding sub-cent drift across many blocks. Across cache classes it is hollow: cache_read is ~10x cheaper than input per the doc, so a corpus light in cache traffic passes within $0.01 while a cache-class rate is entirely wrong — the 4-way split is displayed on hover but never asserted per-class by any test, and no corpus-content requirements (every cache class exercised, a suffix-variant model, an unknown model) are stated. Tolerance must be restated as per-block AND per-cache-class assertions over a corpus with mandated content, or it tests almost nothing.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:188",
+          "snippet": "must agree within $0.01"
+        },
+        {
+          "path_line": "DESIGN.md:187",
+          "snippet": "cache_read ≈ 10x cheaper than input; cache_write at its own rate"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "R12",
+      "target": "CC48.fix-list",
+      "severity": "major",
+      "refutation": "Two whole regions of §7 are outside CC48's (a)-(d) entirely. (1) The PI/reported half of the engine has ZERO falsification: PI cost is trusted blindly from the runtime, no cross-check, no bound, no fixture — yet G4 scopes trust to 'every dollar figure' and the UI relabels subscription figures with wording only ('not a different number'), so an erroneous PI-reported value flows to the deck unchallenged and unprovably. (2) Recompute scope vs retention is undefined: pruning deletes events but keeps rollup rows forever, so after a prune a pricing edit's recomputation cannot rebuild rollup costs from events — stored rollup dollars and recomputed event sums diverge with no declared reconciliation. A 'self-contained and falsifiable' verdict cannot be reached while the answer never mentions either.",
+      "evidence": [
+        {
+          "path_line": "DESIGN.md:186",
+          "snippet": "PI: trust `usage.cost.total` from the runtime (cost_source=reported)"
+        },
+        {
+          "path_line": "DESIGN.md:65",
+          "snippet": "`cost.total` (PI computes cost itself)"
+        },
+        {
+          "path_line": "DESIGN.md:189",
+          "snippet": "labeled \"hypothetical API cost\" in the UI"
+        },
+        {
+          "path_line": "DESIGN.md:153",
+          "snippet": "delete events older than N days but keep session rollup rows forever"
+        }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "required_to_close": [
+    "§7 states the floor's timezone basis explicitly (e.g. UTC epoch-hour floor) and the fixture pins TZ to a half-hour-offset zone to make the choice falsifiable (R1).",
+    "§7 enumerates block-entry eligibility (which kinds/usage rows open and populate blocks, zero-usage and error-row handling) and declares block scope (per-source vs global) with per-source meaning of resets_at (R2).",
+    "The reference semantics are vendored into the repo — pinned ccusage version + invocation flags + pricing-source pin + committed expected output (or quoted algorithm text) — DESIGN.md:188's 'run through ccusage CLI' sentence rewritten to match, and G4's 'ccusage-parity' qualified with the pinned version (R3, R6).",
+    "Pricing lookup spec: provider-scoped key, exact-id match only for automatic pricing; suffix-bearing ids ([1m]) never fall through to base rows — they go unpriced unless an exact variant row exists; user-entered patterns get explicit precedence/validation rules (R7, R9).",
+    "Schema changes named and versioned: cost_source vocabulary extended (e.g. 'unpriced'), provider column or scoped key on model_pricing, declared position on tier/TTL cache classes the 4-bucket envelope cannot represent — either supported or explicitly excluded from the correctness claim (R8).",
+    "Every displayed aggregate that summed over unpriced/NULL rows carries an inline incompleteness marker; partial-rate rows have defined behavior (R10).",
+    "Burn/projection formulas written with a defined elapsed base, degeneracy guards, and golden-value fixture coverage (R4, R5).",
+    "Tolerance restated per-block and per-cache-class with mandated corpus content: every cache class, a [1m] variant, an unknown model (R11).",
+    "Any falsification at all for the PI-reported path (e.g. recompute-and-compare divergence counter), and defined recompute scope vs retention-pruned history (R12)."
+  ],
+  "notes": "Epistemic basis: all citations are to DESIGN.md as data. Assertions about ccusage's actual internals (gap blocks, burn windows, runtime pricing fetch) are deliberately NOT made as facts here — the document provides no citable basis for them, which is itself the finding: equivalence claims against an unvendored reference are undecidable from the subject text, so the branch defaults to UNRESOLVED until the reference semantics are brought in-repo and pinned."
+}

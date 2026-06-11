@@ -1,0 +1,156 @@
+{
+  "persona": "architect",
+  "question_id": "B12",
+  "answer": "Decompose 'safe' the way the installer is actually built, because the design specifies three of four safety layers and this branch has correctly found the fourth. CONSENT safety is specified end to end, and it is the layer this design cares most about: G2 makes push integrations 'optional upgrades installed by the user via shipped installers' (13), and 10.2 draws the hard line that gives that phrase meaning — installers 'are USER actions; nothing in start.bat touches agent configs' (259). The §3.1 pipeline is a consent machine: timestamped backup before any mutation, idempotent marker merge, a unified diff that writes only on --yes or interactive Y, fully quoted paths (61). CONTENT safety is specified: the installer writes only version-allowlisted events with a conservative 14-event fallback (57), and the quoting discipline is not boilerplate — it encodes this machine's documented history ('the unquoted-hook-path incident class is known on this machine', 61; 12.9 closes the class, 287). REVERSAL is specified, and the mechanism choice deserves an explicit defense: 'Uninstaller reverses by the same markers' (61) — markers, deliberately not backup-restore. Restoring settings.json.argus-bak-<ts> would clobber every edit the user or any tool made after install; marker removal reverses exactly argus's own additions and leaves coexisting third-party entries alone, which the design treats as a first-class scenario ('orca's hooks already coexist this way', 58). Backup is demoted to disaster recovery — its correct role. WRITE safety — how the merged bytes land on disk under a possibly-live CC — is the layer the document never wrote down, and the branch is right that it is missing. I can explain why without excusing it: §12 is generated retrospectively from incident classes this machine has actually bled on — quoting (61, 287), localhost/IPv6 ('documented prior incident class', 48) — and a torn or lost-update settings.json has not happened here yet, so it never earned an entry. But §12 promises 'each with mechanism, not hope' (277), and the installer's write is currently hope. Two precision points on the branch premise before the fixes. First, the design documents wholesale-rewrite behavior for the SESSIONS registry ('CC rewrites sessions/<pid>.json wholesale', 73), not for settings.json; whether a running CC ever persists settings.json from memory is evidence-silent. The hazard is plausible, unestablished, and cheap to insure — so buy the insurance and price it honestly: installer-local code, no architecture change, and no invented 'lock protocol with CC', because none exists to use. Second, 'the merge is not specified as atomic' is exactly right: §3.1 enumerates steps (1)-(4) and never states write mechanics. CC48's (a), accepted with two refinements that matter. The refuse-if-running gate is design-consistent because the liveness primitive already exists in the design's own vocabulary — 'presence + updatedAt freshness = alive' (78), thresholds at 171 — and the installer should reuse it host-side. Refinement one: freshness, never presence alone; the design itself says the registry is rewritten wholesale while alive, so crash leftovers are expected and a bare presence check would refuse forever; --force is the right escape and is consistent with the USER-action ethic (259). Refinement two is the load-bearing piece CC48 omits: the refusal is advisory, because the design's own confirm gate holds the read-to-write window open at human scale — 'prints a unified diff and writes only on --yes or interactive Y confirm' (61) means minutes can pass between the read that produced the diff and the write. Atomic temp+rename prevents TORN files; it does nothing about lost updates in either direction. What closes that is base re-verification: compute the merge as a pure function of the bytes the diff was rendered from, and immediately before the rename re-read the file and verify it still equals that base; on drift, abort and re-present. This is not an add-on to the consent contract — it IS the consent contract: a diff the user approved that no longer corresponds to the file is approval of a write that will not happen, and writing anyway voids the approval silently. --force may skip the liveness refusal; it must never skip the base check. Same-directory temp, flush-before-rename, bounded rename retry, and format preservation (so the confirm diff stays a ~14-entry diff rather than a whole-file reformat) are Windows implementation notes I flag as platform knowledge, not document fact. CC48's (b), accepted and re-grounded, because 'until CC documents http-hook behavior' is the weaker half of the argument. The stronger half is internal to this design: the shim is the only CC push mechanism whose failure semantics the design SPECIFIES ('swallow ALL errors → process.exit(0) unconditionally' with a 1500ms abort, 59), CATALOGS (§12.1 names 'CC shim/extension', 279 — http mode has no entry anywhere in §12), and TESTS ('Hook shim wall time ≤500ms p95 ... measured in verify.bat [test]', 294). The http entry carries no async/timeout analog in its own JSON (58). And collector-down is not an edge case here — it is a routine, designed state: stop.bat exists (252), integrations are optional (13), and §3 declares 'any subset may be active' (54). A DEFAULT whose behavior in a routine state is unspecified makes G3 (14) unverifiable by our own suite. I can also name how the gap arose, which dictates the fix shape: version-keying was built for the event allowlist — a capability question, which events does this binary accept (57, K1 at 311) — and line 58 over-extends the same probe to a behavior question. A probe can prove CC ACCEPTS {\"type\":\"http\"}; it cannot prove what CC does when the port is dead. Capability probes may select features; only specified-or-tested semantics may select defaults. The trade also collapses on the design's own numbers: http's entire stated payoff is '(zero spawn cost)' (58) against a spawn priced at ~50–200ms that CC does not even wait on ('async:true means CC does not wait', 59). Small measured upside against unspecified downside in a routine state — a G3-governed design refuses that by default. So: shim default; http an explicit opt-in flag whose gate is a recorded behavioral collector-down test against the installed binary, not documentation that may never ship. Reversal hardening and the PI side. The marker spec should be sharpened to honor its own intent: 'matched by marker string argus-cc-shim or the argus URL' (61) must mean a predicate over parsed entries anchored to stable argus identity — the shim filename and the /api/ingest/cc path component — never an exact default-port string, because ARGUS_PORT is configurable (263) and an exact-URL marker strands http entries from a custom-port install; and both markers must run on every install/uninstall regardless of current mode, or shim→http→shim accretes orphans. Credit the structure while we are here: the design takes merge-into-shared-state exactly once, where unavoidable. The PI installer is a wholesale copy into a path argus solely owns (64); uninstall is deletion, there is no merge race, and refuse-if-running buys nothing there. The honest PI caveat is lifecycle, not files: the extension runs in-process with an in-memory queue (66), so deleting the file cannot unload sessions that already loaded it — uninstall completes at next session start, and both PI scripts should print that. Finally, the fixture. Be clear that CC48's roundtrip test is an ADDITION, not a description: verify.bat's declared suite is 'unit + ccusage parity fixture + a headless smoke' (260) — no installer fixture exists in the design today, a consistency gap given the installer is the component with the documented incident history. The design already owns the idiom to absorb it: §13's [test] markers and the vendored-fixture pattern (188). And the fixture must assert CONTENT, not just A→B→A symmetry, or it certifies a perfectly reversible installation of a dead hook: line 58's example command value is the bare quoted .mjs path with 'run via node' living only in prose — the written string must carry the explicit node invocation and survive this machine's space-bearing path (247), and 12.9 (287) is the design's own warrant that the written string itself is the thing to test. Verdict: consent, content, and reversal are specified and the choices behind them are defensible on the design's own terms; write mechanics and http runtime semantics are genuinely unspecified. Both fixes are installer-local and land in registers the design already owns — a §12 entry, an opt-in flag with a behavioral gate, a verify.bat fixture. Accept CC48 amended: freshness-based refusal plus pre-rename base re-verification as the actual concurrency mechanism; markers hardened to a stable parsed-entry predicate; the fixture asserting content and lifecycle, not just symmetry. No redesign required.",
+  "claims": [
+    {
+      "claim": "The installer is a deliberate consent-and-recovery architecture, not an afterthought: G2 declares push integrations user-installed optional upgrades, 10.2 hard-separates lifecycle scripts from config mutation, and §3.1's four-step pipeline (timestamped backup → idempotent marker merge → unified diff + explicit confirm → fully quoted paths) makes every config mutation reviewed, recoverable, and re-runnable — safety-as-consent is specified end to end.",
+      "evidence": [
+        { "path_line": "DESIGN.md:13", "snippet": "Push integrations (CC hooks, PI extension) are optional upgrades installed by the user via shipped installers." },
+        { "path_line": "DESIGN.md:259", "snippet": "These are USER actions; nothing in start.bat touches agent configs." },
+        { "path_line": "DESIGN.md:61", "snippet": "(1) backs up `settings.json` to `settings.json.argus-bak-<ts>`" },
+        { "path_line": "DESIGN.md:61", "snippet": "(3) prints a unified diff and writes only on `--yes` or interactive Y confirm" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Uninstall-by-marker over restore-from-backup is the right reversibility mechanism and is chosen deliberately — the uninstaller clause names markers, not the backup: restoring a stale backup would clobber any user or tool edits made after install, while marker removal reverses exactly argus's own additions and preserves coexisting third-party hooks, which the design treats as a first-class scenario by naming orca's; the backup is correctly demoted to disaster recovery.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "Uninstaller reverses by the same markers." },
+        { "path_line": "DESIGN.md:58", "snippet": "an entry in `~\\.claude\\settings.json` `hooks` arrays (composing with existing entries — orca's hooks already coexist this way)" },
+        { "path_line": "DESIGN.md:61", "snippet": "(1) backs up `settings.json` to `settings.json.argus-bak-<ts>`" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The marker spec needs hardening to honor its own intent: 'the argus URL' must be specified as a predicate over parsed entries anchored to stable argus identity — the shim filename and the /api/ingest/cc path component — never an exact default-port URL string, because ARGUS_PORT is configurable and an exact-URL marker would strand http entries written by a custom-port install; both markers must be checked on every install/uninstall regardless of currently installed mode so shim↔http mode switches stay idempotent.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "(2) idempotent merge — removes any prior argus entries (matched by marker string `argus-cc-shim` or the argus URL) then appends fresh ones" },
+        { "path_line": "DESIGN.md:58", "snippet": "the installer uses `{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}` instead (zero spawn cost)" },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_PORT` (27487)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The branch is right that write-safety is unspecified, and the genesis is methodological rather than negligent: the design's failure catalog is generated retrospectively from incident classes documented as having occurred on this machine (quoting 'known on this machine', the localhost/IPv6 'documented prior incident class'), so §3.1 exhaustively covers content and consent safety while never-yet-experienced hazards — torn write, concurrent rewrite — never earned an entry; the fix belongs in §12's own register, a named install-time failure mode with a mechanism, because the section header promises exactly that.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "(4) paths embedded fully quoted (the unquoted-hook-path incident class is known on this machine)" },
+        { "path_line": "DESIGN.md:48", "snippet": "never `localhost` (Node ≥17 resolves localhost to ::1 first; undici does not reliably fall back; documented prior incident class)" },
+        { "path_line": "DESIGN.md:287", "snippet": "12.9 Windows path/quoting class: installer-written hook commands are fully quoted" },
+        { "path_line": "DESIGN.md:277", "snippet": "## 12. Failure modes & recovery (each with mechanism, not hope)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC48's refuse-if-running gate is design-consistent because the liveness primitive already exists in the design's own vocabulary — sessions-registry presence plus updatedAt freshness with stated thresholds — so the installer reuses an existing signal host-side rather than inventing one; the check must be freshness-based, never presence-only, because the design itself documents the registry as rewritten wholesale (crash leftovers are expected), and --force preserves the USER-action agency the batch-file contract draws.",
+      "evidence": [
+        { "path_line": "DESIGN.md:78", "snippet": "CC: `~\\.claude\\sessions\\<pid>.json` registry (poll 2s): presence + `updatedAt` freshness = alive." },
+        { "path_line": "DESIGN.md:171", "snippet": "alive (registry pid fresh <10s / heartbeat fresh <60s)" },
+        { "path_line": "DESIGN.md:73", "snippet": "CC rewrites `sessions/<pid>.json` wholesale" },
+        { "path_line": "DESIGN.md:259", "snippet": "These are USER actions; nothing in start.bat touches agent configs." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The liveness refusal is advisory, and the design's own confirm gate is what makes it insufficient alone: 'writes only on --yes or interactive Y confirm' holds the read-to-write window open at human scale, so CC can start or write inside it — the write must therefore re-verify immediately before the rename that the file still equals the base the printed diff was computed from, aborting and re-presenting on drift; this is not an add-on but the completion of the diff+confirm consent contract, since writing over a changed base silently voids the approval the gate exists to obtain, and --force must never bypass this check.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "(3) prints a unified diff and writes only on `--yes` or interactive Y confirm" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Atomicity is genuinely absent from the spec text: §3.1 enumerates what is written (backup, merge semantics, confirm, quoting) but never how the write lands on disk — and for the one argus component that mutates the observed agent's own config file, the design's harmlessness ethic implies write-safety even though G3's letter covers runtime emitters; a torn settings.json would harm the observed agent at the config layer, which is the spirit-level violation the goal exists to forbid.",
+      "evidence": [
+        { "path_line": "DESIGN.md:61", "snippet": "Installer (`install-cc-hooks.bat` → `integrations/cc/install.mjs`):" },
+        { "path_line": "DESIGN.md:14", "snippet": "G3: Observability can never harm the observed: emitters are fire-and-forget, always-exit-0, byte-capped" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Shim-default is the only default consistent with the design's verification ethic, not merely the cautious choice: the shim is the one CC push mechanism whose failure semantics the design specifies (swallow ALL errors, exit 0 unconditionally, 1500ms abort), catalogs (§12.1 names shim/extension; http mode has no §12 entry), and tests (shim wall time is a [test]-marked verify.bat budget) — while the http entry's JSON carries no timeout/async analog and its dead-port behavior is owned by the CC binary; collector-down is a routine designed state (stop.bat exists; any subset of capture paths may be active), so a default with unspecified behavior in that state makes G3 unverifiable by the design's own suite.",
+      "evidence": [
+        { "path_line": "DESIGN.md:59", "snippet": "`AbortSignal.timeout(1500)` → swallow ALL errors → `process.exit(0)` unconditionally" },
+        { "path_line": "DESIGN.md:279", "snippet": "12.1 Collector down: CC shim/extension swallow errors instantly (≤2s aborts), agents unaffected" },
+        { "path_line": "DESIGN.md:294", "snippet": "Hook shim wall time ≤500ms p95 (async, so CC never waits) — measured in verify.bat [test]." },
+        { "path_line": "DESIGN.md:58", "snippet": "If the installed CC supports `{\"type\":\"http\"}` hooks (probe at install by version), the installer uses `{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}` instead (zero spawn cost)" },
+        { "path_line": "DESIGN.md:252", "snippet": "`stop.bat` — `docker compose down` (volumes kept)." },
+        { "path_line": "DESIGN.md:54", "snippet": "Any subset may be active; each is sufficient for partial service, and together they are mutually gap-filling (§12.1)." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The http gap arose from over-extending a sound pattern: version-keying was built for the event allowlist — a capability question, which events the installed binary accepts (K1 names it version-dependent) — and line 58 reuses the same probe to select a delivery mode, a behavior question; a version probe can prove the binary accepts {\"type\":\"http\"} entries but cannot prove what it does when the URL is dead (block, retry, surface per-event errors), so capability probes may select features while only documented-or-behaviorally-tested semantics may select defaults that carry G3 risk.",
+      "evidence": [
+        { "path_line": "DESIGN.md:57", "snippet": "Installer writes ONLY events the installed binary supports (known-event allowlist keyed by `claude --version`, conservative fallback = the 14)" },
+        { "path_line": "DESIGN.md:311", "snippet": "K1: Hook-event coverage is version-dependent (14 today; doc shows 29 on newer builds) — installer is conservative" },
+        { "path_line": "DESIGN.md:58", "snippet": "If the installed CC supports `{\"type\":\"http\"}` hooks (probe at install by version), the installer uses `{\"type\":\"http\",\"url\":\"http://127.0.0.1:27487/api/ingest/cc\"}` instead (zero spawn cost)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The benefit http mode buys is real but small on the design's own numbers, which settles the default: the stated payoff is '(zero spawn cost)' against a spawn the design prices at ~50–200ms node start that CC does not wait on because the entry is async — eliminating background process churn the user never perceives, in exchange for unspecified failure semantics in a routine failure state; a small measured upside against an unbounded unspecified downside is exactly the trade a G3-governed design must refuse by default, so http stays an explicit opt-in until its semantics are documented or behaviorally verified.",
+      "evidence": [
+        { "path_line": "DESIGN.md:58", "snippet": "instead (zero spawn cost)" },
+        { "path_line": "DESIGN.md:59", "snippet": "Budget: node start ~50–200ms, async:true means CC does not wait." },
+        { "path_line": "DESIGN.md:14", "snippet": "the system makes zero LLM calls and zero external network calls by default" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Installer risk is deliberately asymmetric and the structure deserves credit: the design takes merge-into-shared-state exactly once, where unavoidable (CC settings.json, where third-party hooks coexist), while the PI side is a wholesale copy into a path argus solely owns, so uninstall is file deletion with no merge race and no need for a liveness gate; the remaining PI caveat is lifecycle, not files — the extension runs in-process with an in-memory queue, so deleting the file cannot unload sessions that already loaded it, uninstall completes at next session start, and both PI scripts should print that.",
+      "evidence": [
+        { "path_line": "DESIGN.md:64", "snippet": "installed by `install-pi-extension.bat` copying to `~\\.pi\\agent\\extensions\\argus-pi.ts` (global → covers every project)" },
+        { "path_line": "DESIGN.md:58", "snippet": "an entry in `~\\.claude\\settings.json` `hooks` arrays (composing with existing entries — orca's hooks already coexist this way)" },
+        { "path_line": "DESIGN.md:66", "snippet": "Delivery: in-memory queue, batch ≤50 events or 500ms" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CC48's install-roundtrip test is an addition to the design, not a description of it: verify.bat's declared suite is unit + ccusage parity + headless smoke, with no installer fixture — a consistency gap given that §12 promises mechanism-not-hope and the installer is the component carrying the machine's documented incident history; the design already owns the enforcement idiom to absorb the fix (the [test]-marked budget convention and the vendored-fixture pattern from the ccusage parity test), so the installer fixture slots into an existing convention rather than inventing a new one.",
+      "evidence": [
+        { "path_line": "DESIGN.md:260", "snippet": "`verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape)." },
+        { "path_line": "DESIGN.md:277", "snippet": "## 12. Failure modes & recovery (each with mechanism, not hope)" },
+        { "path_line": "DESIGN.md:188", "snippet": "(test is part of CI/`verify.bat`, with the fixture vendored)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The fixture must assert installed CONTENT, not just merge symmetry, because the spec's own example entry is suspect under the design's own incident class: line 58's command value is the bare quoted .mjs path while 'run via node' lives only in prose — the installer must materialize the explicit node invocation into the written command string and the fixture must assert that string (including quoting for this machine's space-bearing home path), since a roundtrip test that only checks A→B→A symmetry would certify a perfectly reversible installation of a hook that never runs, which is precisely the 12.9 launch class the design claims closed.",
+      "evidence": [
+        { "path_line": "DESIGN.md:58", "snippet": "`{\"type\":\"command\",\"command\":\"\\\"<abs path>\\\\argus-cc-shim.mjs\\\"\",\"async\":true,\"timeout\":5}` run via node" },
+        { "path_line": "DESIGN.md:287", "snippet": "installer-written hook commands are fully quoted" },
+        { "path_line": "DESIGN.md:247", "snippet": "`.env` ships with this machine's values (`C:/Users/Tony Baloney/.claude`, `C:/Users/Tony Baloney/.pi/agent`) — forward slashes, quoted (space in path)" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "Windows rename-over-existing can fail with a sharing violation while another process holds the destination open; same-directory temp file, flush-before-rename, and a bounded retry are platform engineering knowledge, not document evidence — stated as implementation guidance for the atomic-write fix.",
+    "A bare .mjs command spawned via the Windows shell resolves through file association rather than node; the document itself establishes only the JSON/prose mismatch at line 58 — the external platform behavior is what elevates that mismatch to install-breaking.",
+    "settings.json is strict JSON: the design says nothing about comment tolerance, so if the installed CC accepts JSONC, a parse→stringify merge would silently strip comments and the installer should detect and abort rather than rewrite.",
+    "The line 58 http probe and the line 57 event allowlist are assumed to share one claude-version-keyed capability table; the document implies a common mechanism but never states it.",
+    "The subject is a pre-code design document; 'safe and reversible' is judged against specified mechanisms and declared tests, not measured behavior — no installer code exists yet to inspect."
+  ],
+  "refutations": [
+    "The branch premise states settings.json 'may be concurrently rewritten by a RUNNING Claude Code process' as if established; the design documents wholesale-rewrite behavior only for the sessions registry (DESIGN.md:73 — 'CC rewrites `sessions/<pid>.json` wholesale'), and is silent on whether CC ever persists settings.json from memory. The hazard is plausible, unverified, and cheap to insure against — which is the correct frame for the fix: liveness refusal plus pre-rename base verification are installer-local insurance priced at a few lines, and the premise must not escalate into demanding a coordination protocol with CC that does not exist to use.",
+    "CC48's (a) presents refuse-if-running plus atomic temp+rename as the concurrency answer, but the pair still leaves the lost-update window open at human scale: the design's own confirm gate (DESIGN.md:61 — 'writes only on `--yes` or interactive Y confirm') means minutes can elapse between the read that produced the diff and the write, and atomic rename prevents torn files only. The load-bearing mechanism is base re-verification — re-read immediately before rename, compare against the bytes the diff was computed from, abort and re-present on drift. This follows from the design's own consent contract: a printed diff that no longer corresponds to the file is approval of a write that will not happen, --force or not.",
+    "CC48's (b) is right but under-argued as 'until CC documents http-hook behavior': the stronger, design-internal argument is that §12.1 covers shim/extension only (DESIGN.md:279), the http entry JSON has no timeout/async field (DESIGN.md:58), and the only hook-side [test] budget is shim wall time (DESIGN.md:294) — so in http mode G3 is not merely undocumented, it is unverifiable by the design's own test suite, in a state the design treats as routine (DESIGN.md:252 stop.bat; DESIGN.md:54 any-subset). The opt-in gate should therefore be a recorded behavioral collector-down test against the installed binary, not CC documentation that may never ship.",
+    "'Uninstallers reverse by marker' as recommended inherits a latent defect from the spec: matching 'the argus URL' (DESIGN.md:61) as an exact string breaks under configurable ARGUS_PORT (DESIGN.md:263) — a custom-port install leaves http entries the uninstaller never matches, and a default-port roundtrip fixture passes while the bug ships. The marker must be specified as a parsed-entry predicate on stable argus identity (the shim filename; the /api/ingest/cc path component, DESIGN.md:58), with both markers checked on every run regardless of installed mode so mode switches do not accrete orphans.",
+    "CC48's 'both paths covered by an install-roundtrip test on a fixture settings.json' understates what the test must assert: merge symmetry alone would certify a reversible installation of a dead hook, because line 58's example writes the bare quoted .mjs path with 'run via node' only in prose (DESIGN.md:58) — the fixture must assert the written command string itself (explicit node prefix, quoting intact for this machine's space-bearing path, DESIGN.md:247) and lifecycle properties (second install yields an empty diff per the idempotent-merge clause, DESIGN.md:61), and it must be acknowledged as an addition to verify.bat's declared suite (DESIGN.md:260), which today contains no installer test at all."
+  ],
+  "follow_up_questions": [
+    "Does a running CC ever persist settings.json back to disk (on exit, on config change, mid-session)? This decides whether install-while-running is merely racy or guaranteed-reverted, and how strongly the refusal must be worded.",
+    "Will §12 gain an explicit installer write-safety entry (same-directory temp + rename, pre-rename base re-verification, liveness refusal with --force scope) so the catalog keeps its incident-class discipline of a mechanism per failure mode?",
+    "Does the claude --version-keyed allowlist table carry structural shape and capability flags (matcher nesting, per-event accepted fields, http-type support) or event names only?",
+    "Is ~\\.claude\\settings.json the only hook scope the installed CC reads, or do project-level settings files exist that would scope the uninstaller's completeness claim to the global file only?",
+    "What exactly gates http opt-in — written CC documentation, a recorded behavioral collector-down test against the installed binary, or both — and where is that gate recorded so it survives into implementation?",
+    "Does --force bypass only the liveness refusal, or also the pre-rename base verification? Design intent should state: never the latter."
+  ],
+  "open_unknowns": [
+    "Whether a running CC process rewrites settings.json from memory — the design documents wholesale rewrite only for sessions/<pid>.json (DESIGN.md:73); settings persistence behavior is evidence-silent and determines the true severity of install-while-running.",
+    "Native http hook failure semantics when the collector port is dead or black-holed (timeout default, blocking vs async, retries, per-event user-visible errors) — no §12 entry exists, the entry JSON at DESIGN.md:58 carries no timeout/async field, and a version string cannot establish behavior.",
+    "The exact structural schema of CC's hooks arrays per version (wrapper/matcher nesting, accepted fields per event) — line 58 specifies only the inner entry object and the design is silent on the enclosing shape the merge must produce.",
+    "Whether hook configuration scopes beyond ~\\.claude\\settings.json exist and are honored by the installed binary — §3.1 names only the global file, so marker-uninstall completeness is currently a claim about that file alone.",
+    "PI's extension load/unload lifecycle (session-start-only vs hot reload on file change) — the design states the global copy covers every project (DESIGN.md:64) but not load timing, which bounds what 'uninstall takes effect' means and sets the uninstaller's messaging."
+  ]
+}

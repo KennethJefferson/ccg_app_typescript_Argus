@@ -1,0 +1,128 @@
+{
+  "persona": "architect",
+  "question_id": "B3",
+  "answer": "Conceded on self-containment, contested on framing, accepted-with-refinements on the fix. As an audit of the document the finding is correct: §7 owns only the floor rule and outsources the rest of block semantics to an unversioned 'ccusage's published semantics'; 'pattern' is a PRIMARY KEY with no resolution function; /api/blocks and the Usage card sell burn and projection that nothing in the doc computes. But the delegation was a strategy, not drift: G4 makes ccusage-parity the trust goal because ccusage is the number the target user already believes, and the doc spent its rigor budget on the falsifiability INSTRUMENT — a CI-gated parity fixture with a $0.01 tolerance in verify.bat — rather than on algorithm prose. 'Agree with the reference implementation within a cent' is a stronger correctness statement than pseudo-code; it just stops being falsifiable the day ccusage moves, because an unpinned oracle is a moving target. So CC48's program is right when executed as dependency inversion: the in-doc algorithm becomes normative (floor + exact 5h span + gap rule), ccusage is demoted to a pinned falsification oracle (version recorded, expected output vendored), and G4's wording shifts from 'ccusage-parity math' to 'ccusage-validated'. Two refinements from the build side. First, CC48's gap rule is arrival-relative ('the open block'), but this design's own arrival model includes tailer backfill of historical files; block assignment must be defined over ts-ordered events and computed at query time — exactly the §6.3 posture (indexed queries, no materialized views) — or identical corpora yield different blocks depending on ingest order, the precise silent-drift class the fixture exists to catch. Second, burn needs its anchor stated: elapsed runs from the floored block start, not the first event (the floor rule makes those differ by up to 59 minutes); projected = spend + burn × remaining (algebraically CC48's burn × 5h), with a minimum-elapsed guard before the UI shows a projection. On pricing, (c) is correct and cheaper than it reads: the envelope already admits cost_usd: null with a null cost_source, and the Status page already carries a pricing-health line (staleness), so unknown-model = NULL + 'unpriced' badge + counter is a resolution rule plus two UI touches, not new machinery — and never-$0 is non-negotiable under G4's provenance promise. K4 shows the designer knew computed CC pricing was the fragile leg and had already named these exact instruments. Net: falsifiable by designed intent, not self-contained as written; with CC48's four fixes plus ts-order block evaluation and the burn anchor, it becomes both.",
+  "claims": [
+    {
+      "claim": "Self-containment fails at the block spec: §7 states only the floor rule and explicitly outsources the remaining 5h-block semantics to ccusage, named with no version.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "blocks are 5-hour windows floored to the start of the hour of first activity, matching ccusage's published semantics" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Falsifiability was engineered, not forgotten: block math is gated by a $0.01 parity test that runs in CI via verify.bat with a vendored fixture.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "same JSONL corpus run through ccusage CLI and Argus must agree within $0.01" },
+        { "path_line": "DESIGN.md:260", "snippet": "`verify.bat` — runs the test suite (unit + ccusage parity fixture + a headless smoke" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The ccusage anchoring is a top-level product decision, not casual prose: G4 names ccusage-parity block math and per-figure provenance as the trust goal.",
+      "evidence": [
+        { "path_line": "DESIGN.md:15", "snippet": "G4: Numbers users can trust: cache-class-correct pricing, ccusage-parity 5h-block math, provenance label (reported/computed) on every dollar figure." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The pin is incomplete as written: the fixture clause names neither a ccusage version nor whether expected CLI output is vendored, so the oracle itself can drift between runs.",
+      "evidence": [
+        { "path_line": "DESIGN.md:188", "snippet": "(test is part of CI/`verify.bat`, with the fixture vendored)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "model_pricing is keyed by a bare 'pattern' PRIMARY KEY, and the cost-engine text that consumes it defines no match algorithm and no unknown-model fallback.",
+      "evidence": [
+        { "path_line": "DESIGN.md:146", "snippet": "model_pricing(pattern TEXT PRIMARY KEY, in_per_mtok REAL, out_per_mtok REAL," },
+        { "path_line": "DESIGN.md:186", "snippet": "CC: compute from usage tokens × `model_pricing` (cost_source=computed)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The pattern key has a visible motive: the design already treats model ids as variant-bearing — the `[1m]` suffix rule and the 200k default in the context gauge — so one pattern row covering id variants is what the key buys.",
+      "evidence": [
+        { "path_line": "DESIGN.md:177", "snippet": "`context_window` from model map (model_pricing.context_window; `[1m]` model-id suffix → 1,000,000; default 200,000" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "CC48's cost=NULL fallback lands on existing structure: the canonical envelope already defines nullable cost_usd with a null cost_source state, so unknown-model handling needs a resolution rule and a badge, not a schema change.",
+      "evidence": [
+        { "path_line": "DESIGN.md:103", "snippet": "\"cost_usd\": null, \"cost_source\": \"reported|computed|null\"" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The proposed Status-page unpriced-models counter extends an existing pricing-health surface rather than adding a new one: the Status view already lists pricing table staleness.",
+      "evidence": [
+        { "path_line": "DESIGN.md:232", "snippet": "DB size, schema_rev, pricing table staleness, install state of integrations" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "/api/blocks and the Usage 5h-block card both promise spend, burn rate, and projection; no formula for burn or projection exists anywhere in the document.",
+      "evidence": [
+        { "path_line": "DESIGN.md:207", "snippet": "current 5h block: spend, burn rate $/h, projected, resets_at" },
+        { "path_line": "DESIGN.md:231", "snippet": "plus the 5h-block card: current block spend, $/h burn, projected end-of-block, resets-at countdown" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "K4 shows the designer had already conceded the fragile leg — computed CC pricing — and enumerated the exact mitigation instruments; the missing piece is normative spec text, not new machinery.",
+      "evidence": [
+        { "path_line": "DESIGN.md:314", "snippet": "K4: CC pricing is computed (no costUSD in transcripts) — correctness depends on the pricing table; mitigations: ccusage parity fixture, provenance labels, editable table." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Outside the three audited gaps, §7 is self-contained: four cache classes priced separately, the pricing source vendored with zero runtime egress, PI cost taken as runtime-reported rather than recomputed, and subscription figures relabeled in wording only.",
+      "evidence": [
+        { "path_line": "DESIGN.md:187", "snippet": "Cache classes priced separately (cache_read ≈ 10x cheaper than input; cache_write at its own rate)" },
+        { "path_line": "DESIGN.md:270", "snippet": "the image makes NO outbound network calls at runtime (pricing vendored, fonts bundled, no telemetry, no update checks)" },
+        { "path_line": "DESIGN.md:65", "snippet": "Per-turn metrics from `message_end.usage`: input/output/cacheRead/cacheWrite tokens + `cost.total` (PI computes cost itself)" },
+        { "path_line": "DESIGN.md:189", "snippet": "figures for subscription-billed usage are labeled \"hypothetical API cost\" in the UI" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Block computation must be specified over ts-ordered events evaluated at query time: the design's own arrival model includes historical backfill via the tailer, and §6.3 already prefers indexed-query aggregation with no materialized views — an arrival-order open-block tracker would assign different blocks for identical corpora.",
+      "evidence": [
+        { "path_line": "DESIGN.md:72", "snippet": "an initial full scan ingests history within the same window (configurable up to all-time for backfill runs)" },
+        { "path_line": "DESIGN.md:180", "snippet": "daily/source_app/model aggregates computed by indexed queries (no materialized views in v1" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Pricing edits already carry a falsifiability affordance the fix can build on: every edit bumps updated_at and recomputation is an explicit user action, never silent.",
+      "evidence": [
+        { "path_line": "DESIGN.md:186", "snippet": "every edit bumps `updated_at` and recomputation is on-demand (button), never silent" }
+      ],
+      "confidence": "high"
+    }
+  ],
+  "assumptions": [
+    "Numbered-copy line numbers match the raw snapshot 1:1 (spot-verified at lines 15, 65, 72, 103, 146, 177, 180, 186-189, 207, 231-232, 260, 270, 314).",
+    "The model_pricing table is the sole source for computed CC costs at recompute time; no second pricing path exists in the design.",
+    "The 'pattern key buys variant tolerance' rationale is intent inference grounded in §6.2's variant handling (DESIGN.md:177); the doc never states the designer's reason for choosing 'pattern' over exact ids.",
+    "CC48's fixes (a), (b), (d) are pure documentation amendments requiring no schema or component changes; (c) additionally needs one badge and one Status counter on surfaces that already exist."
+  ],
+  "refutations": [
+    "CC48's 'half-delegated' diagnosis implies the ccusage reference was an oversight; DESIGN.md:15 (G4 names ccusage-parity as a product goal) and DESIGN.md:188/260 (CI-gated vendored parity fixture) show deliberate oracle-anchoring. The remedy is right but should be framed and executed as dependency inversion — in-doc algorithm becomes normative, pinned ccusage becomes the falsification oracle — including rewording G4 itself, which otherwise still points at a floating external reference.",
+    "CC48 fix (a) is order-unsafe as stated: 'events land in the open block' defines assignment relative to arrival, but the tailer backfills history (DESIGN.md:72), so an open-block tracker assigns different blocks for identical corpora depending on ingest order. The rule must be stated over ts-sorted events evaluated at query time (consistent with DESIGN.md:180's no-materialized-views stance) or be paired with mandatory block recomputation on any backfill.",
+    "CC48 fix (d) never anchors elapsed_block_hours. Under the floor rule (DESIGN.md:188) the block start precedes first activity by up to 59 minutes, so block-start-anchored and first-event-anchored burn differ materially; the spec must pick the block-start anchor (the only one consistent with resets_at), state projected = block_spend + burn × remaining_hours (algebraically equal to burn × 5h), and add a minimum-elapsed display guard because the projection diverges as elapsed approaches zero."
+  ],
+  "follow_up_questions": [
+    "Scope of /api/blocks: does block spend aggregate CC computed costs only (the ccusage-comparable subset) or also PI reported costs (DESIGN.md:186)? The parity fixture can only constrain the CC subset — if PI is included, §7 must state that the fixture validates a sub-aggregate.",
+    "What qualifies as 'first activity' that opens a block (DESIGN.md:188) — any event kind, or only usage-bearing assistant turns? Heartbeats or notifications opening blocks would skew boundaries.",
+    "What is the pattern grammar of model_pricing keys — exact ids, prefixes, or globs — and does the vendored LiteLLM-derived snapshot (DESIGN.md:186) ship keys compatible with longest-prefix resolution?",
+    "When a pricing row is edited and Recompute runs (DESIGN.md:186), do closed historical blocks change retroactively, and is that recompute provenance surfaced anywhere in the UI?"
+  ],
+  "open_unknowns": [
+    "ccusage's actual published block semantics (gap-block behavior, active-block definition) are outside the evidence corpus; whether CC48's gap rule truly matches ccusage cannot be verified from the document — only the pinned-oracle fixture can settle it.",
+    "Whether 'with the fixture vendored' (DESIGN.md:188) was intended to vendor only the input JSONL corpus or also the ccusage CLI's expected output and version; the text supports either reading.",
+    "The key format of the vendored LiteLLM-derived pricing snapshot (DESIGN.md:186) — the doc names the source but never the key grammar, so whether seeded rows are exact model ids or patterns is unknown.",
+    "Whether /api/blocks (DESIGN.md:207) includes PI-reported spend; the endpoint line and §7 are silent on source scope."
+  ]
+}

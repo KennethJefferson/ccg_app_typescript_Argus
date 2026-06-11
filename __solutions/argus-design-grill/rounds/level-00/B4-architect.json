@@ -1,0 +1,122 @@
+{
+  "persona": "architect",
+  "question_id": "B4",
+  "answer": "Mostly yes at the layer that does the work, frayed at the depth layers — and I concede the mechanism gaps. The posture was built boundary-first: the operative control is the publish layer (loopback-only, DESIGN.md:47) plus zero egress (270), with remote use deliberately routed through SSH/tailscale overlays rather than a wider publish (269). That boundary is what makes the contested defaults rational trades rather than negligence: capture-on stores content the user's own agents already wrote to the user's own disk (read-only mounts, 13) and that content can never leave the machine; the scrubber is a labeled best-effort second layer, not a control (273); the ?token= SSE exception is a platform-forced deviation whose leak surface, on a zero-egress loopback deck, is the user's own machine (213). Where the grill is right and I concede: (1) §11.2's verification clause is underwritten — 'all features pass' names no features and the only enumerated smoke in the doc asserts /api/snapshot shape (260), so the egress claim is unfalsifiable as a test spec today. CC48 (a) accepted, with one strengthening: also assert zero ATTEMPTED outbound connections (deny-rule counter = 0), because features-green-under-block proves the deck does not NEED egress, not §11.2's stronger claim that it 'makes NO outbound network calls'. (2) Token-off default plus 'auth-gated when token enabled' leaves PUT /api/pricing and POST /api/admin/prune ungated in the default deploy, on a surface §8/G6 explicitly hand to local agents (17, 193) — an in-perimeter agent can prune history (the product, 153) or skew pricing (G4's trust-in-numbers, 15). CC48 (b) accepted in intent but insufficient as stated: §8's token rule is all-or-nothing over ALL non-healthz endpoints (213), and the specified emitters carry no token and swallow every failure (59, 66) — so arming (b)'s gate by setting ARGUS_TOKEN today silently severs push capture. The durable repair is a per-plane auth matrix: ingest (append-only) token-exempt or installer-provisioned; reads token-only-when-set; mutations 403 without token, always. Note the 208/211 wording asymmetry — prune is bare '(auth-gated)' while pricing says 'when token enabled' — which suggests unconditional gating of prune was already the intent; 213 just provides no mechanism to honor it when the token is unset. (3) CC48 (c) accepted: a single §11.0 threat-model paragraph naming the boundary (loopback publish, user-owned machine) and demoting token/scrubber/redact-flag to defense-in-depth is the cheapest fix in the set. It should also state two things §11 is currently silent on: the integrity stance (the generic ingest path is deliberately open — local event forgery is in-model, 198) and a position on Host validation/DNS rebinding, the one browser vector that CORS same-origin (214) does not close for a loopback service.",
+  "claims": [
+    {
+      "claim": "The security boundary is the publish layer, by design: loopback-only publish is the default and remote exposure is deliberately redirected to tunnel overlays instead of a wider publish. The token is optional defense-in-depth, not the boundary.",
+      "evidence": [
+        { "path_line": "DESIGN.md:47", "snippet": "published as `127.0.0.1:27487:27487` (loopback only)" },
+        { "path_line": "DESIGN.md:269", "snippet": "Remote access pattern is documented as SSH tunnel / tailscale — never a 0.0.0.0 publish default" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Conceded: the egress smoke's acceptance is circular as written. §11.2 was designed to be mechanically falsifiable (run under an egress block inside verify.bat), but 'all features pass' enumerates no features, and the only concrete smoke the doc defines asserts a single endpoint's shape — so the pass predicate is undefined. CC48 (a)'s checklist is an extension of existing verify.bat machinery, not new machinery.",
+      "evidence": [
+        { "path_line": "DESIGN.md:270", "snippet": "egress smoke: container runs with network egress blocked except the published port; all features pass" },
+        { "path_line": "DESIGN.md:260", "snippet": "a headless smoke: compose up ephemeral, seed, assert /api/snapshot shape" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Conceded: with the default token off, both mutating endpoints are ungated, and 'only the operator is on loopback' fails within the design's own model because §8/G6 explicitly invite local agents and scripts onto the same HTTP surface. An in-perimeter (or prompt-injected) agent can prune history or edit pricing — attacking G4's trustworthy-numbers goal and the history-is-the-product stance directly. CC48 (b)'s always-403-without-token rule for mutations is the missing enforcement of a split the doc already implies (agents = GET).",
+      "evidence": [
+        { "path_line": "DESIGN.md:208", "snippet": "+ PUT /api/pricing/:pattern (auth-gated when token enabled)" },
+        { "path_line": "DESIGN.md:211", "snippet": "POST /api/admin/prune    ?days= (auth-gated)" },
+        { "path_line": "DESIGN.md:213", "snippet": "Default (loopback-only publish): token off." },
+        { "path_line": "DESIGN.md:17", "snippet": "every read the UI performs is a plain documented HTTP endpoint usable by agents/scripts (curl-able)" },
+        { "path_line": "DESIGN.md:193", "snippet": "all GET endpoints are the in-harness agent API too" },
+        { "path_line": "DESIGN.md:15", "snippet": "G4: Numbers users can trust" },
+        { "path_line": "DESIGN.md:153", "snippet": "Retention: none by default (history is the product)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "New defect inside B4's scope: the token rule is all-or-nothing and conflicts with the emitter contracts. If ARGUS_TOKEN is set, ALL non-healthz endpoints — including /api/ingest/* — require the X-Argus-Token header, but the shim and the PI extension as specified send no token and are built to swallow every failure. Enabling the token therefore silently kills push capture (the deck degrades to tail-only with no emitter-side error by design). Any fix to the mutation gap must restate auth per-plane (ingest/read/mutate) or provision the token into emitters.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "if `ARGUS_TOKEN` env set, ALL non-healthz endpoints require header `X-Argus-Token`" },
+        { "path_line": "DESIGN.md:59", "snippet": "swallow ALL errors → `process.exit(0)` unconditionally" },
+        { "path_line": "DESIGN.md:66", "snippet": "fire-and-forget with 2s abort; on failure keep ≤500 events ring-buffer (drop-oldest), retry next tick" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The 208/211 wording asymmetry suggests CC48 (b) formalizes existing intent: pricing is gated 'when token enabled' while prune is bare '(auth-gated)' — a plausible signal that prune was meant to be unconditionally gated — but §8's auth paragraph provides no auth mechanism at all when the token is unset, so the stricter reading of 211 is unenforceable as written.",
+      "evidence": [
+        { "path_line": "DESIGN.md:208", "snippet": "(auth-gated when token enabled)" },
+        { "path_line": "DESIGN.md:211", "snippet": "?days= (auth-gated)" },
+        { "path_line": "DESIGN.md:213", "snippet": "if `ARGUS_TOKEN` env set" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "The ?token= SSE exception is a forced platform trade, already bounded and documented as the single deviation: browser-native EventSource cannot set request headers, and on a zero-egress loopback deck the query-string leak surface (logs/history) is confined to the user's own machine — there are no external log sinks by construction. Keeping it (CC48 c) is correct; the fix is documentation, not mechanism.",
+      "evidence": [
+        { "path_line": "DESIGN.md:213", "snippet": "SSE accepts `?token=` because EventSource cannot set headers; documented as the one query-param exception" },
+        { "path_line": "DESIGN.md:270", "snippet": "the image makes NO outbound network calls at runtime (pricing vendored, fonts bundled, no telemetry, no update checks)" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "Capture-on default is a designed privacy gradient, not an omission: the stored content derives from agent data dirs the user already owns (mounted read-only), and §11.3 pairs the default with byte caps, a metadata-only switch (ARGUS_REDACT_CONTENT=1), and an unconditional names+hashes-only rule for PI boot snapshots that holds regardless of the flag. Defaulting to redact-on would gut the deck's transcript/timeline value (G1) to protect data from its own owner.",
+      "evidence": [
+        { "path_line": "DESIGN.md:271", "snippet": "full local capture ON by default (single-dev machine, loopback)" },
+        { "path_line": "DESIGN.md:271", "snippet": "`ARGUS_REDACT_CONTENT=1` switches ingest to metadata-only (drops prompt/content/args bodies, keeps names/counts/hashes)" },
+        { "path_line": "DESIGN.md:13", "snippet": "the deck shows history + liveness by reading agent data dirs through read-only mounts" },
+        { "path_line": "DESIGN.md:65", "snippet": "names and hashes only, never bodies" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "The best-effort scrubber is honest layering, not a hole: a key-name mask at write time with counts surfaced in meta cannot be a confidentiality boundary and the doc never claims it is — it exists to reduce incidental exposure (screen shares, shared decks) of common secret shapes while the actual boundary remains loopback + zero egress. Claiming more than best-effort would be the real defect.",
+      "evidence": [
+        { "path_line": "DESIGN.md:273", "snippet": "ingest scrubber masks values of keys matching `/token|secret|password|api[-_]?key|authorization/i` in payloads at write time (replacement `***`), counted in meta" },
+        { "path_line": "DESIGN.md:273", "snippet": "Best-effort, documented as such" }
+      ],
+      "confidence": "high"
+    },
+    {
+      "claim": "CORS same-origin is the only browser-vector control §8/§11 state. Nothing addresses Host-header validation, and DNS rebinding defeats CORS for a loopback service (after rebind the attacker page is same-origin); a Host allowlist is the standard mitigation for local dashboards. Evidence-silent — belongs in the proposed §11.0 threat-model paragraph.",
+      "evidence": [
+        { "path_line": "DESIGN.md:214", "snippet": "CORS: same-origin only by default (UI is served by the same process)" }
+      ],
+      "confidence": "medium"
+    },
+    {
+      "claim": "§11 states no integrity/authenticity posture even though the generic ingest path is deliberately open by design (demo/third-agent path; seed-demo POSTs to it with zero integrations): any local process can fabricate sessions, events, and cost rows. Within the user-owned-machine model that is an acceptable trade, but it is currently implicit; the §11.0 paragraph should state that ingest authenticity is out of scope for v1 and what the ARGUS_DEMO marker gates.",
+      "evidence": [
+        { "path_line": "DESIGN.md:198", "snippet": "canonical envelope(s) — generic/demo/third-agent path" },
+        { "path_line": "DESIGN.md:258", "snippet": "to `/api/ingest` so the deck is visually verifiable with zero integrations" },
+        { "path_line": "DESIGN.md:263", "snippet": "`ARGUS_DEMO` (0; enables /api/ingest demo acceptance marker)" }
+      ],
+      "confidence": "medium"
+    }
+  ],
+  "assumptions": [
+    "The doc's premise that browser-native EventSource cannot set request headers (DESIGN.md:213) is taken as accurate and is the real constraint forcing the ?token= exception; not independently re-verified against current browser APIs.",
+    "A container-level egress block with a published-port carve-out (DESIGN.md:270) is assumed implementable on Docker Desktop for Windows; the doc names the effect, not the mechanism.",
+    "The threat model is assumed to exclude hostile local processes with filesystem/admin access: such a process reads /data/argus.db (the named volume) or ~\\.claude directly, so API-level auth was never the on-machine confidentiality control — this is why the architecture leans on the publish boundary instead.",
+    "'(auth-gated)' at DESIGN.md:211 is assumed to bind to the same X-Argus-Token mechanism defined at 213, since no other auth mechanism exists in the doc."
+  ],
+  "refutations": [
+    "CC48 (b) as stated is necessary but insufficient: making mutations 403-without-token still leaves §8's existing rule that a set token gates ALL non-healthz endpoints (DESIGN.md:213) — and the specified emitters carry no token and swallow all errors (59, 66), so the only way to arm (b)'s gate today (setting ARGUS_TOKEN) silently severs push capture. The repair must be a per-plane auth matrix (ingest append-only: exempt or installer-provisioned; read: token-only-when-set; mutate: always token), not just a 403 on two endpoints.",
+    "The question's 'circular acceptance' framing slightly overreaches from testability to architecture: the egress-block mechanism and its placement in verify.bat are sound (DESIGN.md:270); what is missing is only the pass predicate. §11.2 fails as a test spec, not as a posture — the distinction matters for how much rework the fix implies (a checklist, not a redesign).",
+    "CC48 (a)'s checklist under-tests the actual claim: features-green with egress blocked proves the deck functions WITHOUT egress, but §11.2/G3 claim the image MAKES no outbound calls (DESIGN.md:270, 14) — a build that attempts calls and swallows failures would still pass. The smoke should additionally assert zero attempted outbound connections (deny-rule hit counter = 0) so the stated claim, not a weaker proxy, is what is verified."
+  ],
+  "follow_up_questions": [
+    "Token provisioning and holders: where does ARGUS_TOKEN live, which clients are expected to present it (UI? installers embedding it into shim/extension? agents explicitly excluded?), and does the per-plane matrix get stated as an endpoint-by-token table in §8? (intersects the authority-matrix branch)",
+    "Should the server validate the Host header (allowlist 127.0.0.1:27487) to close the DNS-rebinding vector that CORS same-origin does not cover for a loopback API?",
+    "Under always-gated mutations, what does Settings → Pricing (DESIGN.md:186) render in a default token-off deploy — a disabled affordance with provisioning instructions, or hidden — and does 'Prune now' (153) follow the same pattern?",
+    "Does the egress smoke also assert zero ATTEMPTED outbound connections (deny counter), upgrading the test from 'works under block' to 'never tries'?",
+    "Does token-on mode gate the static SPA routes too ('ALL non-healthz endpoints', DESIGN.md:213) — and if so, how does the browser obtain the app shell before it has a token entry surface?"
+  ],
+  "open_unknowns": [
+    "The concrete egress-block mechanism for the smoke (compose internal network, firewall rule, netns) is unspecified — DESIGN.md:270 names the effect only.",
+    "Whether installers are meant to embed ARGUS_TOKEN into the shim/extension when it is set — §3.1/§3.2 (DESIGN.md:59, 61, 66) are silent, which is the root of the token-on-severs-ingest defect.",
+    "What the ARGUS_DEMO 'demo acceptance marker' (DESIGN.md:263) actually gates on the open /api/ingest path, and whether demo rows are distinguishable/excludable in rollups.",
+    "Whether the §11.5 scrubber covers tailer-ingested rows: 'ingest scrubber … at write time' (DESIGN.md:273) alongside the single writer queue (156) suggests all write paths, but scope is never stated.",
+    "Whether 'ALL non-healthz endpoints' (DESIGN.md:213) includes the statically served UI routes or only /api/* — undefined, and it changes the token-on UX materially."
+  ]
+}
