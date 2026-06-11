@@ -2,6 +2,8 @@
 *.ts text eol=lf
 *.json text eol=lf
 *.lock text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
 *.db binary
 *.db-wal binary
 *.db-shm binary
