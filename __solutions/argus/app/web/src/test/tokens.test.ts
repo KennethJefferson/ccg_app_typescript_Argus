@@ -1,8 +1,17 @@
 import { describe, test, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const css = readFileSync(join(__dirname, "..", "index.css"), "utf8");
+
+/** Read the production bundle's CSS, or null if no build exists yet. */
+function readBuiltCss(): string | null {
+  const assetsDir = join(__dirname, "..", "..", "dist", "assets");
+  if (!existsSync(assetsDir)) return null;
+  const cssFiles = readdirSync(assetsDir).filter((f) => f.endsWith(".css"));
+  if (cssFiles.length === 0) return null;
+  return cssFiles.map((f) => readFileSync(join(assetsDir, f), "utf8")).join("\n");
+}
 
 describe("design tokens (§9.3)", () => {
   test("OKLCH charcoal surface ladder is defined (hue 265)", () => {
@@ -27,4 +36,26 @@ describe("design tokens (§9.3)", () => {
     expect(css).not.toContain("fonts.googleapis.com");
     expect(css).not.toContain("https://");
   });
+
+  // Regression guard: tokens must survive into the PRODUCTION build. Tailwind v4's
+  // @theme tree-shakes unreferenced custom properties; declaring them in :root keeps
+  // them. This catches a future regression (e.g. someone moving tokens back to @theme)
+  // that source-only assertions would miss. Skips if no `bun run build` output exists.
+  const builtCss = readBuiltCss();
+  test.skipIf(builtCss === null)(
+    "all tokens survive into the production dist CSS :root (not tree-shaken)",
+    () => {
+      const required = [
+        "--color-surface", "--color-elevated", "--color-hover",
+        "--color-border", "--color-border-strong",
+        "--color-working", "--color-done", "--color-error",
+        "--color-needs", "--color-needs-inferred",
+        "--brand-ember", "--brand-violet",
+        "--color-source-cc", "--color-source-pi", "--ease-out",
+      ];
+      for (const token of required) {
+        expect(builtCss).toContain(token);
+      }
+    },
+  );
 });

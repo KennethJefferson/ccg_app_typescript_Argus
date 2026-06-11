@@ -23,7 +23,13 @@
 }
 
 /* ─────────────── tokens (§9.3) — dark only in v1 ─────────────── */
-@theme {
+/* Declared in plain :root (NOT Tailwind @theme) so they are emitted
+   UNCONDITIONALLY to the production CSS. @theme tree-shakes any custom property
+   that no generated utility references; our components consume these via
+   arbitrary-value classes (bg-[var(--color-surface)]) and inline style — not via
+   generated utilities like bg-surface — so @theme drops ~15 of them from the
+   prod build (fine in dev, broken in dist). :root never tree-shakes. */
+:root {
   /* Surfaces — OKLCH charcoal ladder, hue 265. Never pure black. */
   --color-bg: oklch(0.145 0.006 265);
   --color-surface: oklch(0.175 0.006 265);
