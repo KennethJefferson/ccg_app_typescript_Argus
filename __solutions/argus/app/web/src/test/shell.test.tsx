@@ -82,7 +82,7 @@ describe("AppShell layout route", () => {
     // AppShell wraps the child via <Outlet/>.
     expect(screen.getByText("ARGUS")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Fleet/i })).toBeInTheDocument();
-    expect(screen.getByText("Fleet")).toBeInTheDocument(); // FleetView stub body in <main>
+    expect(screen.getByText("Active now")).toBeInTheDocument(); // FleetView 4-up header in <main>
   });
 
   test("navigating between routes keeps ONE persistent SSE connection (shell mounts once)", async () => {
@@ -99,14 +99,14 @@ describe("AppShell layout route", () => {
     await flush(); // connect() awaits getSnapshot() before constructing EventSource
 
     expect(FakeES.constructed).toBe(1);            // one connection at mount
-    expect(screen.getByText("Fleet")).toBeInTheDocument();
+    expect(screen.getByText("Active now")).toBeInTheDocument(); // FleetView mounted
 
     // client-side navigate to /usage via the rail link (same router, shell stays mounted)
     fireEvent.click(screen.getByRole("link", { name: /Usage/i }));
     await flush();
 
     expect(screen.getByText("Usage")).toBeInTheDocument(); // Outlet swapped to UsageView
-    expect(screen.queryByText("Fleet")).not.toBeInTheDocument(); // old child unmounted
+    expect(screen.queryByText("Active now")).not.toBeInTheDocument(); // old child (FleetView) unmounted
     expect(FakeES.constructed).toBe(1);            // STILL one — no reconnect on nav
   });
 });
