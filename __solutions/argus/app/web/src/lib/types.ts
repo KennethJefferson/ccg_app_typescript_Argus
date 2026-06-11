@@ -1,0 +1,67 @@
+export type Status = "working" | "needs_you" | "idle" | "done" | "error" | "unknown";
+
+export interface SessionRow {
+  session_id: string; source: string; source_app: string | null;
+  cwd: string | null; transcript_path: string | null; pid: number | null;
+  started_at: string | null; last_event_at: string | null; ended_at: string | null;
+  status: Status | null; status_changed_at: string | null;
+  attention_since: string | null; attention_inferred: 0 | 1 | null;
+  session_version: number; model_last: string | null;
+  context_used: number | null; context_window: number | null; context_pct: number | null;
+  title: string | null; git_branch: string | null;
+  tok_in: number | null; tok_out: number | null; tok_cache_r: number | null; tok_cache_w: number | null;
+  cost_usd: number | null; tool_count: number | null; error_count: number | null;
+  compaction_count: number | null;
+}
+
+export interface GapRow {
+  id: number; source: string | null; session_id: string | null;
+  from_ts: string | null; to_ts: string | null; reason: string | null;
+  kinds_possibly_lost: string[];
+}
+
+export interface AgentRow {
+  agent_id: string; session_id: string; type: string | null; name: string | null;
+  parent_agent_id: string | null; status: string | null; current_tool: string | null;
+  started_at: string | null; ended_at: string | null; tok_total: number | null; cost_usd: number | null;
+}
+
+export interface TaskRow {
+  session_id: string; task_id: string; subject: string | null;
+  status: string | null; updated_at: string | null;
+}
+
+export interface EventRow {
+  id: number; event_id: string; source: string; source_app: string | null;
+  session_id: string; agent_id: string | null; seq: number | null;
+  ts: string; kind: string; name: string | null; model: string | null;
+  tok_in: number | null; tok_out: number | null; tok_cache_r: number | null; tok_cache_w: number | null;
+  cost_usd: number | null; cost_source: "computed" | "reported" | "unpriced" | null;
+  ingest_path: string; payload: unknown;
+}
+
+export interface Snapshot {
+  sessions: SessionRow[];
+  counts: Record<string, number>;
+  today: { cost_usd: number; tok_total: number; events: number };
+  max_rowid: number;
+  gaps: GapRow[];
+}
+
+export interface UsageResponse {
+  total: { cost_usd: number; tok_in: number; tok_out: number; tok_cache_r: number; tok_cache_w: number; events: number };
+  groups: { key: string; cost_usd: number; tok_total: number; events: number }[];
+  incomplete: { unpriced_models: number; unkeyed_usage_rows: number; gaps_in_range: number };
+}
+
+export interface StatusResponse {
+  counters: Record<string, number>;
+  unpriced_models: string[];
+  gaps: GapRow[];
+  db: { size_bytes: number; wal_bytes: number | null };
+  events_per_day: { day: string; n: number }[];
+  tailer: { watched: number; lagMs: number | null; paused: boolean; overflow: number };
+  writer: { depth: number; bytes: number; lastFlushError: string | null };
+}
+
+export interface FiltersResponse { apps: string[]; sessions: string[]; kinds: string[]; }
