@@ -9,7 +9,8 @@
     "seed": "bun scripts/seed-demo.ts",
     "typecheck": "tsc --noEmit",
     "build": "cd web && bun install && bun run build",
-    "dev:ui": "cd web && bun run dev"
+    "dev:ui": "cd web && bun run dev",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "chokidar": "^4",
@@ -17,6 +18,7 @@
     "zod": "^3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "bun-types": "^1.3.14",
     "typescript": "^6.0.3"
   }
