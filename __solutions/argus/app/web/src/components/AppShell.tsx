@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
-import { Outlet } from "react-router";
+import { useState, useEffect } from "react";
+import { Outlet, useNavigate } from "react-router";
 import { IconRail } from "./IconRail";
+import { CommandPalette } from "./CommandPalette";
+import { KeymapOverlay } from "./KeymapOverlay";
 import { useLiveConnection, useStoreSelector } from "../lib/sse";
 import { store } from "../store";
 
@@ -8,6 +11,28 @@ import { store } from "../store";
 export function AppShell({ drawer }: { drawer?: ReactNode }) {
   useLiveConnection(store);
   const connected = useStoreSelector(store, (s) => s.connected);
+  const navigate = useNavigate();
+  const [palette, setPalette] = useState(false);
+  const [keymap, setKeymap] = useState(false);
+  useEffect(() => {
+    let gPending = false;
+    let gTimer: ReturnType<typeof setTimeout> | null = null;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA";
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); return; }
+      if (e.key === "Escape") { setPalette(false); setKeymap(false); return; }
+      if (typing) return;
+      if (e.key === "?") { setKeymap((k) => !k); return; }
+      if (e.key === "g") { gPending = true; if (gTimer) clearTimeout(gTimer); gTimer = setTimeout(() => { gPending = false; }, 600); return; }
+      if (gPending) {
+        if (e.key === "f") { navigate("/"); gPending = false; }
+        else if (e.key === "l") { navigate("/live"); gPending = false; }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[var(--color-bg)]">
       <IconRail />
@@ -25,6 +50,8 @@ export function AppShell({ drawer }: { drawer?: ReactNode }) {
         }`}
         style={connected ? { animation: "argus-pulse 2s infinite" } : undefined}
       />
+      <CommandPalette open={palette} onOpenChange={setPalette} />
+      <KeymapOverlay open={keymap} onClose={() => setKeymap(false)} />
     </div>
   );
 }
