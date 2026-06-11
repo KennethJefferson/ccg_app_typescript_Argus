@@ -13,6 +13,7 @@ export interface Config {
   claudeDir: string | null;
   piDir: string | null;
   corsOrigin: string | null;
+  diskSoftLimitBytes: number | null;
 }
 
 function str(env: Record<string, string | undefined>, key: string): string | null {
@@ -56,5 +57,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     claudeDir: str(env, "ARGUS_CLAUDE_DIR"),
     piDir: str(env, "ARGUS_PI_DIR"),
     corsOrigin: str(env, "ARGUS_CORS_ORIGIN"),
+    diskSoftLimitBytes: intOrNull(env, "ARGUS_DISK_SOFT_LIMIT"),
   };
 }

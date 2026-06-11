@@ -324,6 +324,10 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     await next();
   });
 
+  // §10.4: a degraded (disk-full) writer rejects writes up front with 507.
+  const degradedGuard = (c: Context): Response | null =>
+    writer.degraded ? c.json({ error: "storage_full", detail: writer.lastFlushError?.message ?? null }, 507) : null;
+
   const ingestResponse = (c: Context, r: IngestResult) => {
     const body = { accepted: r.accepted, rejected: r.rejected, dropped: r.dropped, errors: r.errors };
     return r.backpressure
@@ -355,6 +359,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
   // ─────────────────────────── ingest routes ───────────────────────────
 
   app.post("/api/ingest/cc", async (c) => {
+    const dg = degradedGuard(c); if (dg) return dg;
     const j = await readIngestBody(c);
     if (!j.ok) return j.res;
     const isRawHook =
@@ -367,6 +372,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
   });
 
   app.post("/api/ingest/pi", async (c) => {
+    const dg = degradedGuard(c); if (dg) return dg;
     const j = await readIngestBody(c);
     if (!j.ok) return j.res;
     const items: unknown[] = Array.isArray((j.body as any)?.events) ? (j.body as any).events : [j.body];
@@ -382,6 +388,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
 
   // Generic ingest: demo-gated by the auth middleware; no ext default, no meta stamp.
   app.post("/api/ingest", async (c) => {
+    const dg = degradedGuard(c); if (dg) return dg;
     const j = await readIngestBody(c);
     if (!j.ok) return j.res;
     const items: unknown[] = Array.isArray((j.body as any)?.events) ? (j.body as any).events : [j.body];
@@ -691,7 +698,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
       db: { size_bytes: pageCount * pageSize, wal_bytes: walBytes },
       events_per_day: eventsPerDay,
       tailer: opts.tailerStats?.() ?? { watched: 0, lagMs: null, paused: false, overflow: 0 },
-      writer: { depth: writer.depth(), bytes: writer.bytes(), lastFlushError: writer.lastFlushError },
+      writer: { depth: writer.depth(), bytes: writer.bytes(), lastFlushError: writer.lastFlushError, degraded: writer.degraded },
       schema_rev: db.getMeta("schema_rev"),
     });
   });

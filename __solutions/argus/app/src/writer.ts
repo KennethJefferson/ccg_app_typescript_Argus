@@ -23,6 +23,12 @@ export class Writer {
    *  TODO(§10.4): surface via /api/status; switch ingest to 507 on persistent failure. */
   lastFlushError: { ts: string; message: string } | null = null;
 
+  /** §10.4 degraded read-only mode: latched true once a flush fails with a disk-full
+   *  error (SQLITE_FULL/IOERR). While true, the API returns 507 on ingest and the UI
+   *  shows the storage-full banner; reads keep working. Latches until process restart
+   *  (a restart re-probes free space) — not auto-cleared mid-run, to avoid flapping. */
+  degraded = false;
+
   private q: Queued[] = [];
   private byteTotal = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -125,11 +131,19 @@ export class Writer {
     (this.timer as { unref?: () => void }).unref?.();
   }
 
+  private isDiskFull(err: unknown): boolean {
+    const code = (err as { code?: string })?.code;
+    if (code === "SQLITE_FULL" || code === "SQLITE_IOERR") return true;
+    const msg = err instanceof Error ? err.message : String(err);
+    return /disk (is )?full|SQLITE_FULL|SQLITE_IOERR/i.test(msg);
+  }
+
   private recordFlushError(err: unknown): void {
     this.lastFlushError = {
       ts: new Date().toISOString(),
       message: err instanceof Error ? err.message : String(err),
     };
+    if (this.isDiskFull(err)) this.degraded = true;   // §10.4: latch degraded read-only
   }
 
   private clearTimer(): void {
