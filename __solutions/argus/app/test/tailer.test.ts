@@ -55,7 +55,9 @@ test("cold start ingests fixtures from all roots; re-run is a no-op (B9 determin
   expect((db.raw.query("SELECT COUNT(*) c FROM events WHERE kind='task_update'").get() as any).c).toBe(1);
   expect((db.raw.query("SELECT COUNT(*) c FROM events WHERE source='pi'").get() as any).c).toBeGreaterThan(2);
   expect(lv.pidFreshMs(sid, Date.now())).not.toBeNull();             // registry fed liveness
-  expect((db.raw.query("SELECT pid, transcript_path FROM sessions WHERE session_id=?").get(sid) as any).pid).toBeGreaterThan(0);
+  const srow = db.raw.query("SELECT pid, transcript_path FROM sessions WHERE session_id=?").get(sid) as any;
+  expect(srow.pid).toBeGreaterThan(0);
+  expect(srow.transcript_path).toContain(`${sid}.jsonl`);            // §4.2a: cc-main path pinned (upsert, not no-op)
   await tailer.stop();
   // fresh tailer over the SAME db + files → zero new rows (deterministic ids + INSERT OR IGNORE)
   const tailer2 = new Tailer({ db, pipeline, liveness: lv, stampCost: () => {}, now: () => Date.now(), writerDepth: () => writer.depth(),

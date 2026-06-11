@@ -174,7 +174,16 @@ export class Tailer {
     if (allAccepted) {
       for (const id of offsetRows) recordTailRow(this.d.db, path, id);
       this.saveState(path, r);
-      if (cls === "cc-main") this.d.db.raw.run("UPDATE sessions SET transcript_path=? WHERE session_id=? AND transcript_path IS NULL", [path, ident.sessionId]);
+      // §4.2a transcript_path: UPSERT, not a conditional UPDATE — on the first drain the
+      // sessions row may not exist yet (derive's onFlush / processRegistry can run after this
+      // cc-main file in the dirty set), and a bare UPDATE would no-op then never retry (later
+      // drains early-return on no-new-lines). Creating a minimal row here is safe: derive's
+      // later writes COALESCE/overwrite the derived columns; we only pin transcript_path.
+      if (cls === "cc-main") this.d.db.raw.run(
+        `INSERT INTO sessions (session_id, source, transcript_path, status, session_version)
+         VALUES (?, 'cc', ?, 'unknown', 0)
+         ON CONFLICT(session_id) DO UPDATE SET transcript_path = COALESCE(sessions.transcript_path, excluded.transcript_path)`,
+        [ident.sessionId, path]);
     }
     // not accepted → offsets NOT advanced; the file stays dirty for the next drain
     if (!allAccepted) this.dirty.add(path);
