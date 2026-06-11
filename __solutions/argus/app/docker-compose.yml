@@ -1,0 +1,37 @@
+services:
+  argus:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: argus:local
+    container_name: argus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ARGUS_PORT:-27487}:27487"
+    environment:
+      ARGUS_PORT: "27487"
+      ARGUS_DB: /data/argus.db
+      ARGUS_BACKUP_DIR: /data/backup
+      ARGUS_STATIC_DIR: /app/web/dist
+      ARGUS_CLAUDE_DIR: /host/claude
+      ARGUS_PI_DIR: /host/pi
+      ARGUS_DEMO: "${ARGUS_DEMO:-0}"
+      ARGUS_TAIL_WINDOW_DAYS: "${ARGUS_TAIL_WINDOW_DAYS:-30}"
+      ARGUS_MAX_WATCHED: "${ARGUS_MAX_WATCHED:-2000}"
+      ARGUS_BACKUP_KEEP: "${ARGUS_BACKUP_KEEP:-7}"
+      ARGUS_DISK_SOFT_LIMIT: "${ARGUS_DISK_SOFT_LIMIT:-}"
+      ARGUS_TOKEN: "${ARGUS_TOKEN:-}"
+      ARGUS_INGEST_TOKEN: "${ARGUS_INGEST_TOKEN:-}"
+    volumes:
+      - argus-data:/data
+      - "${ARGUS_CLAUDE_DIR}:/host/claude:ro"
+      - "${ARGUS_PI_DIR}:/host/pi:ro"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:27487/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  argus-data:
