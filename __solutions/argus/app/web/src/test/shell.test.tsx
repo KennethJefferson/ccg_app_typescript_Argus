@@ -26,6 +26,13 @@ vi.mock("../lib/api", () => ({
   getSnapshot: vi.fn(async (): Promise<Snapshot> => ({
     sessions: [], counts: {}, today: { cost_usd: 0, tok_total: 0, events: 0 }, max_rowid: 0, gaps: [],
   })),
+  // UsageView (rendered on /usage nav) fetches these on mount — stub them so the
+  // Outlet swap test exercises real UsageView render instead of crashing on undefined.
+  getUsage: vi.fn(async () => ({
+    total: { cost_usd: 0, tok_in: 0, tok_out: 0, tok_cache_r: 0, tok_cache_w: 0, events: 0 },
+    groups: [], incomplete: { unpriced_models: 0, unkeyed_usage_rows: 0, gaps_in_range: 0 },
+  })),
+  getBlocks: vi.fn(async () => ({ current: null, today: [] })),
 }));
 
 // Imported AFTER the mock so AppShell → store → sse → api uses the mock.
@@ -105,7 +112,7 @@ describe("AppShell layout route", () => {
     fireEvent.click(screen.getByRole("link", { name: /Usage/i }));
     await flush();
 
-    expect(screen.getByText("Usage")).toBeInTheDocument(); // Outlet swapped to UsageView
+    expect(screen.getByText("by day")).toBeInTheDocument(); // Outlet swapped to UsageView (group tab is a stable UsageView marker)
     expect(screen.queryByText("Active now")).not.toBeInTheDocument(); // old child (FleetView) unmounted
     expect(FakeES.constructed).toBe(1);            // STILL one — no reconnect on nav
   });

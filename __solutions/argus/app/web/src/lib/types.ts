@@ -57,6 +57,12 @@ export interface UsageResponse {
   incomplete: { unpriced_models: number; unkeyed_usage_rows: number; gaps_in_range: number };
 }
 
+// 5h-block analytics — field names verified against server src/blocks.ts:
+// spend (NOT cost_usd), event_count (NOT events), burn_per_h (NOT burn_per_hour).
+export interface Block { start: string; end: string; spend: number; event_count: number; }
+export interface CurrentBlock extends Block { burn_per_h: number; projected: number; resets_at: string; }
+export interface BlocksResponse { current: CurrentBlock | null; today: Block[]; }
+
 export interface StatusResponse {
   counters: Record<string, number>;
   unpriced_models: string[];
@@ -65,6 +71,7 @@ export interface StatusResponse {
   events_per_day: { day: string; n: number }[];
   tailer: { watched: number; lagMs: number | null; paused: boolean; overflow: number };
   writer: { depth: number; bytes: number; lastFlushError: string | null };
+  schema_rev?: string | null;
 }
 
 export interface FiltersResponse { apps: string[]; sessions: string[]; kinds: string[]; }

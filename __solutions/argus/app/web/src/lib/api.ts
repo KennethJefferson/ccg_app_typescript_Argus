@@ -1,6 +1,6 @@
 import type {
   Snapshot, SessionRow, AgentRow, TaskRow, GapRow, EventRow,
-  UsageResponse, StatusResponse, FiltersResponse,
+  UsageResponse, StatusResponse, FiltersResponse, BlocksResponse,
 } from "./types";
 
 // Same-origin in prod (Bun serves the SPA); Vite dev proxies /api to :27487.
@@ -40,7 +40,7 @@ export const getSessionEvents = (id: string, opts: { kinds?: string[]; limit?: n
       kinds: opts.kinds?.join(","), limit: opts.limit, before_id: opts.before_id })}`);
 export const getUsage = (opts: { from?: string; to?: string; group?: "day" | "model" | "app" | "session" } = {}) =>
   getJson<UsageResponse>(`/api/usage${qs(opts)}`);
-export const getBlocks = () => getJson<unknown>("/api/blocks"); // type after reading blocks.ts (Task 12)
+export const getBlocks = () => getJson<BlocksResponse>("/api/blocks");
 export const getStatus = () => getJson<StatusResponse>("/api/status");
 export const getFilters = () => getJson<FiltersResponse>("/api/filters");
 export const getSessions = (opts: Record<string, string | number | undefined> = {}) =>

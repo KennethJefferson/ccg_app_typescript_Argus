@@ -692,6 +692,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
       events_per_day: eventsPerDay,
       tailer: opts.tailerStats?.() ?? { watched: 0, lagMs: null, paused: false, overflow: 0 },
       writer: { depth: writer.depth(), bytes: writer.bytes(), lastFlushError: writer.lastFlushError },
+      schema_rev: db.getMeta("schema_rev"),
     });
   });
 
