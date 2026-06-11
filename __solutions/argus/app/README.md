@@ -44,21 +44,23 @@ Auth classes: **health** = always open; **ingest** = `x-argus-ingest-token` or a
 | `ARGUS_TOKEN` | _(unset)_ | Admin token; unset = mutation-disabled, reads open |
 | `ARGUS_INGEST_TOKEN` | _(unset)_ | Separate ingest-only token (falls back to admin token) |
 | `ARGUS_DB` | `argus.db` | SQLite database file path |
-| `ARGUS_TAIL_WINDOW_DAYS` | `30` | How many days back the log tailer scans on start *(Plan 2/4 — not yet active)* |
-| `ARGUS_MAX_WATCHED` | `2000` | Max concurrently-watched log files *(Plan 2/4 — not yet active)* |
-| `ARGUS_MAX_LINE_BYTES` | `8388608` | Max JSONL line size the tailer will parse (bytes) *(Plan 2/4 — not yet active)* |
-| `ARGUS_RETENTION_DAYS` | _(unset)_ | Auto-prune events older than N days; unset = keep forever *(Plan 2/4 — not yet active; manual `POST /api/admin/prune` works today)* |
+| `ARGUS_TAIL_WINDOW_DAYS` | `30` | How many days back the log tailer scans on start |
+| `ARGUS_MAX_WATCHED` | `2000` | Max concurrently-watched log files |
+| `ARGUS_MAX_LINE_BYTES` | `8388608` | Max JSONL line size the tailer will parse (bytes) |
+| `ARGUS_RETENTION_DAYS` | _(unset)_ | Auto-prune events older than N days; unset = keep forever *(Plan 4 — not yet active; manual `POST /api/admin/prune` works today)* |
 | `ARGUS_REDACT_CONTENT` | `false` | Scrub prompt/content fields before storage |
 | `ARGUS_COUNT_UNKEYED` | `false` | Count usage rows without a session key (§7 reserved) |
 | `ARGUS_DEMO` | `false` | Enable generic ingest endpoint |
-| `ARGUS_CLAUDE_DIR` | _(unset)_ | Override `~/.claude` directory for the log tailer *(Plan 2/4 — not yet active)* |
-| `ARGUS_PI_DIR` | _(unset)_ | Override PI agent log directory *(Plan 2/4 — not yet active)* |
+| `ARGUS_CLAUDE_DIR` | _(auto)_ | CC log root; defaults to `~/.claude` when present. Set to override (or point at a fixture dir) |
+| `ARGUS_PI_DIR` | _(auto)_ | PI agent log root; defaults to `~/.pi/agent` when present. Set to override |
 | `ARGUS_CORS_ORIGIN` | _(unset)_ | Set `Access-Control-Allow-Origin`; unset = no CORS headers |
+
+**Zero-config tailer:** on boot the server watches `~/.claude` and `~/.pi/agent` whenever they exist — no env needed. `ARGUS_CLAUDE_DIR` / `ARGUS_PI_DIR` override each root independently (e.g. to point at a fixture dir, or to disable one side by pointing it elsewhere). If neither root is present the server runs in core-only mode and `/api/status`'s `tailer` block reports zeros. The tailer opens transcripts **read-only** (`openSync(path, "r")` / `readFileSync`) — it never writes into the observed directories.
 
 ## Architecture
 
 ```
-  CC hook / PI agent / Tailer (Plan 2)
+  CC hook / PI agent / Tailer
          │
          ▼
    [ingest route]  ── batch size cap (§11.3) → 413
@@ -75,8 +77,30 @@ Auth classes: **health** = always open; **ingest** = `x-argus-ingest-token` or a
          └──► [SseHub]  ── argus.event rows + full-session-row argus.session frames
 ```
 
+## Integrations
+
+ARGUS captures from local agents two ways: the **zero-config tailer** (above — reads transcripts off disk, nothing to install) and **live push** via a CC hook shim + a PI extension. Push is lower-latency and carries hook-only signals (permission prompts, notifications) the transcript never persists.
+
+**CC hook shim** — registers `argus-cc-shim.mjs` against the CC hook events:
+
+```sh
+node integrations/cc/install-cc-hooks.mjs       # writes the shim into ~/.claude settings
+node integrations/cc/uninstall-cc-hooks.mjs      # removes it
+```
+
+**PI extension** — installs the ARGUS extension into the PI agent:
+
+```sh
+node integrations/pi/install-pi-extension.mjs
+node integrations/pi/uninstall-pi-extension.mjs
+```
+
+Uninstall is lifecycle-aware: removing the PI extension **takes effect on the next PI session** (a running session keeps the already-loaded extension until it restarts).
+
+**G3 — observability never harms the observed.** The shim **always exits 0** (a dead/slow/unreachable ARGUS can never block, fail, or slow a CC hook), and the PI extension is **contained** (its faults stay inside the extension sandbox and never propagate to the agent). The tailer is strictly read-only. Capturing ARGUS can degrade ARGUS's own view; it cannot degrade the agent being watched.
+
 ## Status
 
-Plan 1 of 4 complete (core engine). Plan 2 = capture plane (parsers / tailer / shim / extension / installers). Plan 3 = web UI. Plan 4 = Docker / ops / verify suite.
+Plan 2 of 4 complete (capture plane). Plan 1 = core engine (shipped). Plan 2 = parsers / tailer / shim / extension / installers + the boot wiring that assembles them into the running server. Plan 3 = web UI. Plan 4 = Docker / ops / verify suite.
 
-This codebase was built task-by-task with two-stage design review. The test suite is the §-contract fixture set (123 tests across 20 files). Trust model: §0 and §8.1 of the design (perimeter trust, token-off = mutation-disabled).
+This codebase was built task-by-task with two-stage design review. The test suite is the §-contract fixture set (192 tests across 35 files). Trust model: §0 and §8.1 of the design (perimeter trust, token-off = mutation-disabled).

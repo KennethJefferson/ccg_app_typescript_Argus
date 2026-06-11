@@ -67,6 +67,15 @@ test("GET /api/blocks, /api/filters, /api/status, /healthz respond with document
   const h = await (await app.request("/healthz", { headers: { host: "127.0.0.1:27487" } })).json();
   expect(h).toHaveProperty("ok"); expect(h).toHaveProperty("ingest");
 });
+test("GET /api/status passes through tailerStats + exposes parser counters (Plan 2 wiring)", async () => {
+  const { app } = rig({ tailerStats: () => ({ watched: 7, lagMs: 12, paused: false, overflow: 3 }) });
+  const body = await (await app.request("/api/status", { headers: { host: "127.0.0.1:27487" } })).json();
+  expect(body.tailer).toEqual({ watched: 7, lagMs: 12, paused: false, overflow: 3 });
+  expect(body.counters).toHaveProperty("parser_malformed_lines");
+  expect(body.counters).toHaveProperty("parser_unmapped_lines");
+  expect(body.counters).toHaveProperty("parser_oversize_lines");
+  expect(body.counters).toHaveProperty("parser_identity_mismatch");
+});
 test("backpressure: writer full → 503 with Retry-After (§5.2)", async () => {
   const { app } = rig({ writerOpts: { maxQueue: 0 } });
   const r = await post(app, "/api/ingest/cc", mkEnv({ seq: 1 }));

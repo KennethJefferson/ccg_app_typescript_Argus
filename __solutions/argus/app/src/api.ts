@@ -30,6 +30,8 @@ import { openGaps } from "./gaps";
 import { computeCost, seedPricing, unpricedModels, type PricingRow } from "./cost";
 import { computeBlocks, currentBlock, type UsageEvent } from "./blocks";
 import { pruneOldEvents } from "./prune";
+import { maintainFromRows } from "./maintain";
+import { SeqTracker } from "./seq-gaps";
 import { CAPS } from "./caps";
 
 // ─────────────────────────────── types ───────────────────────────────
@@ -46,6 +48,10 @@ export interface BuildOpts {
   serverRunId: string;
   now: () => number;
   writerOpts?: WriterOpts;
+  /** Plan 2: registry-fed liveness for derive (B9). Null-safe: absent → core behavior. */
+  pidFresh?: (sessionId: string) => number | null;
+  /** Plan 2: tailer stats for /api/status + /healthz; absent → zeros (core-only mode). */
+  tailerStats?: () => { watched: number; lagMs: number | null; paused: boolean; overflow: number };
 }
 
 export interface AppCtx {
@@ -160,7 +166,7 @@ export function wrapRawCcHook(body: Record<string, unknown>, nowIso?: string): R
  * cost (PI "reported", pre-computed) is NEVER overwritten. Unpriced models
  * stamp { cost_usd: null, cost_source: "unpriced" } so /api/status can list them.
  */
-function stampCcCost(db: ArgusDb, env: unknown): void {
+export function stampCcCost(db: ArgusDb, env: unknown): void {
   if (env === null || typeof env !== "object") return;
   const e = env as Record<string, any>;
   const u = e.usage;
@@ -256,12 +262,15 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
   const nowIso = (): string => new Date(now()).toISOString();
 
   const hub = new SseHub(db, opts.serverRunId);
-  const derive = new Derive(db, now);
+  const derive = new Derive(db, now, opts.pidFresh);
+  const seqTracker = new SeqTracker(db);
   const writer = new Writer(db, {
     ...opts.writerOpts,
     flushMs: opts.writerOpts?.flushMs ?? 20,
     onFlush: (r) => {
       if (r.rowids.length === 0) return; // all-duplicate batch: nothing new to fan out
+      maintainFromRows(db, r.rowids);        // B11 — agents/tasks/title/branch from committed rows
+      seqTracker.noteBatch(r.rowids);        // §6.4 — PI seq-hole gaps
       hub.broadcastEvents(rowsForIds(db, r.rowids));
       hub.broadcastSessions(enrichDeltas(db, derive.onInsert(r.sessionIds)));
     },
@@ -659,17 +668,21 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     ).all(weekAgo);
     return c.json({
       counters: {
-        parser_malformed_lines: 0, // tailer lands in a later task
         scrubbed_values: counter("scrubbed_values"),
         unkeyed_usage_rows: counter("unkeyed_usage_rows"),
         ingest_failed_events: counter("ingest_failed_events"),
         oversize_batches: counter("oversize_batches"),
+        parser_malformed_lines: counter("parser_malformed_lines"),
+        parser_unmapped_lines: counter("parser_unmapped_lines"),
+        parser_oversize_lines: counter("parser_oversize_lines"),
+        parser_identity_mismatch: counter("parser_identity_mismatch"),
+        tailer_file_errors: counter("tailer_file_errors"),
       },
       unpriced_models: unpricedModels(db),
       gaps: openGaps(db),
       db: { size_bytes: pageCount * pageSize, wal_bytes: walBytes },
       events_per_day: eventsPerDay,
-      tailer: { watched: 0, lagMs: null, paused: false },
+      tailer: opts.tailerStats?.() ?? { watched: 0, lagMs: null, paused: false, overflow: 0 },
       writer: { depth: writer.depth(), bytes: writer.bytes(), lastFlushError: writer.lastFlushError },
     });
   });
@@ -688,7 +701,7 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     return c.json({
       ok: dbOk,
       db: dbOk,
-      tailer: { watched: 0, lagMs: null, paused: false },
+      tailer: opts.tailerStats?.() ?? { watched: 0, lagMs: null, paused: false, overflow: 0 },
       ingest: { lastCcAt, lastPiAt },
       version: "0.1.0",
     }, dbOk ? 200 : 503); // a dead db is NOT healthy — probes need the 503

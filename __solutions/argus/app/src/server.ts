@@ -3,13 +3,16 @@
  *  buildApp → serve → timers. Stop: clear timers → await writer.flushNow()
  *  BEFORE writer.close() (writer.ts contract) → server.stop → db close.
  *  §11.5: the single startup log line carries no query strings, ever. */
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { loadConfig } from "./config";
 import { openDb } from "./db";
 import { detectRestartGap } from "./gaps";
 import { seedPricing, type PricingRow } from "./cost";
-import { buildApp, enrichDeltas } from "./api";
+import { buildApp, enrichDeltas, stampCcCost } from "./api";
+import { Liveness } from "./liveness";
+import { Tailer } from "./tail/tailer";
 
 const cfg = loadConfig(process.env);
 const db = openDb(cfg.dbPath);
@@ -26,6 +29,14 @@ detectRestartGap(db, Date.now(), 60_000);
 // the SAME pre-boot gap on the next start.
 db.setMeta("last_alive_at", new Date().toISOString());
 
+// Plan 2 capture plane: registry liveness feeds derive; the tailer watches the
+// real (or env-overridden) CC + PI dirs. Zero-config: watch ~/.claude and
+// ~/.pi/agent when they exist; an explicit ARGUS_CLAUDE_DIR/ARGUS_PI_DIR wins.
+const liveness = new Liveness();
+const claudeDir = cfg.claudeDir ?? (existsSync(join(homedir(), ".claude")) ? join(homedir(), ".claude") : null);
+const piDir = cfg.piDir ?? (existsSync(join(homedir(), ".pi", "agent")) ? join(homedir(), ".pi", "agent") : null);
+let tailer: Tailer | null = null;
+
 const app = buildApp(db, {
   adminToken: cfg.adminToken,
   ingestToken: cfg.ingestToken,
@@ -35,8 +46,27 @@ const app = buildApp(db, {
   corsOrigin: cfg.corsOrigin,
   serverRunId: crypto.randomUUID(),
   now: () => Date.now(),
+  pidFresh: (sid) => liveness.pidFreshMs(sid, Date.now()),
+  // tailerStats reads `tailer` lazily — null until the tailer is constructed below.
+  tailerStats: () => tailer?.stats() ?? { watched: 0, lagMs: null, paused: false, overflow: 0 },
 });
 const { writer, derive, hub } = app.ctx;
+
+// Boot the tailer AFTER buildApp (it needs app.ctx.pipeline/writer). Skipped
+// entirely when neither dir is present — core-only mode (status reports zeros).
+if (claudeDir !== null || piDir !== null) {
+  tailer = new Tailer({
+    db, pipeline: app.ctx.pipeline, liveness, now: () => Date.now(),
+    stampCost: (env) => stampCcCost(db, env),
+    writerDepth: () => app.ctx.writer.depth(),
+    cfg: {
+      claudeDir, piDir,
+      tailWindowDays: cfg.tailWindowDays, maxWatched: cfg.maxWatched, maxLineBytes: cfg.maxLineBytes,
+    },
+  });
+  void tailer.start();
+  console.log(`argus tailer watching: cc=${claudeDir ?? "off"} pi=${piDir ?? "off"}`);
+}
 
 const server = Bun.serve({ port: cfg.port, fetch: app.fetch, idleTimeout: 0 });
 
@@ -56,6 +86,8 @@ console.log(`argus v0.1.0 listening on http://127.0.0.1:${cfg.port} (db: ${cfg.d
 async function doStop(): Promise<void> {
   clearInterval(aliveTimer);
   clearInterval(sweepTimer);
+  await tailer?.stop();    // drain the SOURCE before the sink: the tailer feeds the writer,
+                           // so stopping it first prevents in-flight tail reads from racing flushNow
   await writer.flushNow(); // MUST precede close() or queued events drop silently
   writer.close();
   server.stop(true); // true: SSE connections are long-lived; don't wait on them
