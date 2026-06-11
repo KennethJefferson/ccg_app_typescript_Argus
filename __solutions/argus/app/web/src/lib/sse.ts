@@ -1,6 +1,6 @@
 import type { Snapshot, SessionRow, EventRow, GapRow } from "./types";
 import { getSnapshot, apiBase } from "./api";
-import { useSyncExternalStore, useEffect, useRef } from "react";
+import { useSyncExternalStore, useEffect, useRef, useMemo } from "react";
 
 const EVENT_CAP = 1000; // §12.4 live buffer cap
 
@@ -40,7 +40,12 @@ export function makeStore(): Store {
     today: { cost_usd: 0, tok_total: 0, events: 0 }, gaps: [],
     cursor: 0, connected: false, serverRunId: null, version: 0,
   };
-  const notify = () => { state.version++; for (const fn of subs) fn(); };
+  const notify = () => {
+    state.version++;
+    // subscribers must not synchronously mutate the store (would re-enter notify);
+    // useSyncExternalStore subs only schedule a React render — safe.
+    for (const fn of subs) fn();
+  };
   return {
     state,
     notify,
@@ -81,8 +86,8 @@ export function applyFrame(store: Store, event: string, data: any): FrameSignal 
   if (event === "argus.session") {
     const row = data as SessionRow;
     const prev = s.sessions.get(row.session_id);
-    // §8.2 monotonicity: keep the row with the higher session_version.
-    if (!prev || row.session_version >= prev.session_version) {
+    // §8.2/§376 monotonicity: apply only if the version strictly EXCEEDS what we hold.
+    if (!prev || row.session_version > prev.session_version) {
       s.sessions.set(row.session_id, row);
       store.notify();
     }
@@ -107,7 +112,13 @@ export function applyFrame(store: Store, event: string, data: any): FrameSignal 
  *  hello we rebase session state from /api/snapshot (§8.2) — closing+reopening
  *  only on reset. Returns a disconnect fn. */
 export async function connect(store: Store): Promise<() => void> {
-  await getSnapshot().then((snap) => store.hydrate(snap));
+  try {
+    const snap = await getSnapshot();
+    store.hydrate(snap);
+  } catch {
+    // server not up yet — open the stream anyway; the first argus.hello will
+    // rehydrate, and EventSource auto-retries the connection itself.
+  }
   let es: EventSource | null = null;
   let closed = false;
 
@@ -124,11 +135,17 @@ export async function connect(store: Store): Promise<() => void> {
         const sig = applyFrame(store, name, data);
         if (sig === "reset") {
           // cursor invalid: drop the stream, full-resync, reopen at new cursor.
+          // .finally(open) so a failed snapshot still reopens (hello retries rehydrate).
           es?.close();
-          getSnapshot().then((snap) => { store.hydrate(snap); open(); });
+          getSnapshot()
+            .then((snap) => store.hydrate(snap))
+            .catch(() => { /* snapshot blip; reopen anyway, hello retries rehydrate */ })
+            .finally(() => open());
         } else if (sig === "rehydrate") {
           // healthy stream: rebase session state, keep it open (no thrash).
-          getSnapshot().then((snap) => store.hydrate(snap, { keepEvents: true }));
+          getSnapshot()
+            .then((snap) => store.hydrate(snap, { keepEvents: true }))
+            .catch(() => { /* transient; next hello rebases */ });
         }
       });
     }
@@ -140,12 +157,24 @@ export async function connect(store: Store): Promise<() => void> {
 
 // ───────────────────────── React bindings ─────────────────────────
 
-/** Subscribe a component to the store with a selector. useSyncExternalStore
- *  re-runs the selector on every notify; selectors that return collections
- *  should also read state.version (bumped on every notify) so a mutated-in-place
- *  Map/array still triggers a re-render. */
+/** Subscribe a component to the store with a SCALAR/STABLE selector ONLY —
+ *  one that returns a primitive or an already-stored reference, e.g.
+ *  `s => s.connected`, `s => s.version`, `s => s.sessions.get(id)`.
+ *  A selector that builds a NEW collection each call (`s => [...s.sessions.values()]`,
+ *  any `.map`/`.filter`) will THROW in React 19 ("getSnapshot should be cached")
+ *  because useSyncExternalStore compares snapshots by identity — use useStoreView
+ *  for those. */
 export function useStoreSelector<T>(store: Store, selector: (s: StoreState) => T): T {
   return useSyncExternalStore(store.subscribe, () => selector(store.state), () => selector(store.state));
+}
+
+/** Derived view over the in-place-mutated store. Subscribes to the version
+ *  counter (always referentially stable) and recomputes `derive` only when it
+ *  bumps. Collection-returning derives are SAFE here by construction. */
+export function useStoreView<T>(store: Store, derive: (s: StoreState) => T): T {
+  const version = useSyncExternalStore(
+    store.subscribe, () => store.state.version, () => store.state.version);
+  return useMemo(() => derive(store.state), [store, version]);
 }
 
 /** Mount-time live connection. One per app (call in AppShell). */
