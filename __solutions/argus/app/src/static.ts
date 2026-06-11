@@ -6,12 +6,19 @@
  * traversal attempt (../, encoded or not) resolves outside and is refused.
  * This is loopback-only and the Host guard already ran, but defense-in-depth.
  *
- * Note on encoded separators: Hono's c.req.path does NOT decode %2f/%5c (verified
- * against hono@4.12 — they arrive as literal text, so a single segment like
- * "..%2f..%2fetc" never reaches the filesystem with real separators). We still
- * reject any encoded separator up front so a future decoding change can't widen
- * the surface — the traversal is then a deterministic 403, not a happens-to-miss
- * 404. Containment via normalize() is the backstop for literal "../" segments.
+ * Note on encoded separators (verified empirically against hono@4.12.25):
+ *   - %2f is NOT decoded — it reaches c.req.path as the literal text "%2f", so
+ *     "..%2f..%2fetc" stays a SINGLE path segment. The up-front regex catches it
+ *     and returns "escape" before it can ever be reinterpreted.
+ *   - %5c IS decoded to "\" — so "..%5c..%5cwin.ini" arrives as "..\..\win.ini".
+ *     The literal "%5c" therefore never reaches this function, and the %5c half
+ *     of the regex is effectively dead today (kept only to stay robust IF a
+ *     future Hono stops decoding it). The REAL defense against the decoded
+ *     backslash is the normalize() + containment check below: on Windows "\" is a
+ *     path separator so the traversal resolves outside root and is refused; on
+ *     POSIX "\" is a harmless literal filename char (no escape, just a 404 miss).
+ * The normalize()/startsWith containment check is the load-bearing guard — do
+ * NOT remove it; the regex is an early-exit convenience, not the security border.
  */
 import { statSync, readFileSync } from "node:fs";
 import { join, normalize, sep, extname } from "node:path";
@@ -30,6 +37,8 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".map": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
 };
 
 export interface StaticHit {
@@ -39,7 +48,9 @@ export interface StaticHit {
 }
 
 export function resolveStatic(root: string, urlPath: string): StaticHit | null | "escape" {
-  // Defense-in-depth: reject encoded path separators outright (see header note).
+  // Early exit on encoded separators (see header note). %2f is the live case
+  // (Hono leaves it literal); %5c is already decoded by Hono so this half is a
+  // future-proofing no-op. The containment check below is the real border.
   if (/%2f|%5c/i.test(urlPath)) return "escape";
 
   const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");

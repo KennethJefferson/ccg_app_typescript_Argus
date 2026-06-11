@@ -62,10 +62,32 @@ test("ingest still requires its gate (static class did not widen API auth)", asy
     headers: { host: "127.0.0.1:27487" },
   });
   expect(res.status).toBe(401);
+  // Pin the refusal to the AUTH gate specifically — a 401 from some routing
+  // artifact would also satisfy the status check. prune is mutate class, so the
+  // authority module's exact reason is admin_token_required (not ingest_*).
+  expect(await res.json()).toMatchObject({ error: "admin_token_required" });
 });
 
 test("path traversal is refused (cannot escape distDir)", async () => {
   const res = await app.request("/assets/..%2f..%2f..%2fetc%2fpasswd");
   expect([403, 404].includes(res.status)).toBe(true);
   expect(await res.text()).not.toContain("root:");
+});
+
+test("staticDir ABSENT → API-only mode: GET / is JSON 404, no crash (no SPA fallback)", async () => {
+  // Pins the BuildOpts.staticDir? contract: omit it entirely → the catch-all is
+  // never registered, so GET / falls through to notFound()'s JSON 404. Fresh db
+  // so it doesn't share the dist-configured app above.
+  const apiOnlyDb = openDb(":memory:");
+  const apiOnly = buildApp(apiOnlyDb, {
+    adminToken: null, ingestToken: null, demo: false, countUnkeyed: false,
+    redactContent: false, serverRunId: "t2", now: () => 1_700_000_000_000,
+  });
+  try {
+    const res = await apiOnly.request("/");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("application/json");
+  } finally {
+    apiOnlyDb.raw.close();
+  }
 });
