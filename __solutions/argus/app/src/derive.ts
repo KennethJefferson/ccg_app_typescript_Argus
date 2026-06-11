@@ -34,7 +34,7 @@ const DEFAULT_WINDOW = 200_000;
 const MILLION_WINDOW = 1_000_000;
 
 export class Derive {
-  constructor(private db: ArgusDb, private now: () => number) {}
+  constructor(private db: ArgusDb, private now: () => number, private pidFresh?: (sessionId: string) => number | null) {}
 
   /** Recompute sessions for the given ids. No-op when ids is empty. */
   onInsert(sessionIds: string[]): SessionDelta[] {
@@ -127,7 +127,7 @@ export class Derive {
 
     return {
       events,
-      liveness: { pidFreshMs: null, heartbeatFreshMs },
+      liveness: { pidFreshMs: this.pidFresh?.(sessionId) ?? null, heartbeatFreshMs },
       endedSeen: endedRow != null,
     };
   }
