@@ -51,12 +51,23 @@ describe("sse store reducer", () => {
     expect(s.state.events.length).toBe(1);
   });
 
-  test("hello reset:true clears live buffer and signals re-hydrate", () => {
+  test("hello reset:true clears live buffer and signals 'reset'", () => {
     const s = makeStore();
     applyFrame(s, "argus.event", ev(1));
-    const needsRehydrate = applyFrame(s, "argus.hello", { reset: true, serverRunId: "r2" });
-    expect(needsRehydrate).toBe(true);
+    // wire shape is snake_case { max_rowid, server_run_id, reset }
+    const sig = applyFrame(s, "argus.hello", { max_rowid: 0, server_run_id: "r2", reset: true });
+    expect(sig).toBe("reset");
     expect(s.state.events.length).toBe(0);
+    expect(s.state.serverRunId).toBe("r2"); // read from server_run_id, not serverRunId
+  });
+
+  test("non-reset hello signals 'rehydrate', sets run id, keeps the event buffer", () => {
+    const s = makeStore();
+    applyFrame(s, "argus.event", ev(1));
+    const sig = applyFrame(s, "argus.hello", { max_rowid: 0, server_run_id: "abc", reset: false });
+    expect(sig).toBe("rehydrate");
+    expect(s.state.serverRunId).toBe("abc"); // §8.2: rebase session state, run id from wire
+    expect(s.state.events.length).toBe(1);   // events NOT cleared on a healthy reconnect
   });
 
   test("subscribers are notified on change", () => {

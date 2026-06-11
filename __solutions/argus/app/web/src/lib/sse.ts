@@ -4,6 +4,13 @@ import { useSyncExternalStore, useEffect, useRef } from "react";
 
 const EVENT_CAP = 1000; // §12.4 live buffer cap
 
+/** What the caller must do after applyFrame, per DESIGN.md §8.2:
+ *  - "reset"     → stream cursor invalid: close ES, GET /api/snapshot, reopen.
+ *  - "rehydrate" → stream healthy: GET /api/snapshot to rebase session state,
+ *                  but KEEP the stream open (do not thrash a live connection).
+ *  - null        → nothing to do (frame applied or rejected in place). */
+export type FrameSignal = "reset" | "rehydrate" | null;
+
 export interface StoreState {
   sessions: Map<string, SessionRow>;
   events: EventRow[];               // oldest → newest, capped EVENT_CAP
@@ -20,7 +27,10 @@ export interface Store {
   state: StoreState;
   subscribe: (fn: () => void) => () => void;
   notify: () => void;
-  hydrate: (snap: Snapshot) => void;
+  /** Rebase from a snapshot. `keepEvents:true` (non-reset hello rehydrate)
+   *  rebases session state without nuking the live buffer; default clears it
+   *  (fresh connect / reset = full resync). */
+  hydrate: (snap: Snapshot, opts?: { keepEvents?: boolean }) => void;
 }
 
 export function makeStore(): Store {
@@ -35,30 +45,38 @@ export function makeStore(): Store {
     state,
     notify,
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-    hydrate(snap) {
+    hydrate(snap, opts) {
       state.sessions = new Map(snap.sessions.map((s) => [s.session_id, s]));
       state.counts = snap.counts;
       state.today = snap.today;
       state.gaps = snap.gaps;
       state.cursor = snap.max_rowid;
-      state.events = [];
+      if (!opts?.keepEvents) state.events = [];
       notify();
     },
   };
 }
 
-/** Apply one SSE frame to the store. Returns true iff the caller must
- *  re-hydrate from /api/snapshot (hello reset). Exported for unit tests. */
-export function applyFrame(store: Store, event: string, data: any): boolean {
+/** Apply one SSE frame to the store. Returns a FrameSignal telling the caller
+ *  whether to rebase from /api/snapshot — "reset" (resync + reopen) or
+ *  "rehydrate" (rebase session state, keep the stream open) per §8.2 — or null.
+ *  Exported for unit tests. The wire field is snake_case `server_run_id`
+ *  (server src/sse.ts Hello); the client stores it as `serverRunId`. */
+export function applyFrame(store: Store, event: string, data: any): FrameSignal {
   const s = store.state;
   if (event === "argus.hello") {
-    s.serverRunId = data?.serverRunId ?? s.serverRunId;
+    s.serverRunId = data?.server_run_id ?? s.serverRunId;
     if (data?.reset === true) {
+      // Stream cursor is invalid (prune / server restart): full resync.
       s.events = [];
       store.notify();
-      return true; // caller re-hydrates
+      return "reset";
     }
-    return false;
+    // §8.2/§376: the client MUST rebase session state on EVERY hello — a normal
+    // ?since reconnect replays EVENTS only, so sessions that changed while
+    // disconnected would otherwise stay stale. Keep the (healthy) stream open.
+    store.notify(); // serverRunId may have changed
+    return "rehydrate";
   }
   if (event === "argus.session") {
     const row = data as SessionRow;
@@ -68,25 +86,26 @@ export function applyFrame(store: Store, event: string, data: any): boolean {
       s.sessions.set(row.session_id, row);
       store.notify();
     }
-    return false;
+    return null;
   }
   if (event === "argus.event") {
     const row = data as EventRow;
     const last = s.events[s.events.length - 1];
-    if (last && last.id === row.id) return false;     // exact dup of tail
-    if (s.events.some((e) => e.id === row.id)) return false; // dup elsewhere (replay overlap)
+    if (last && last.id === row.id) return null;     // exact dup of tail
+    if (s.events.some((e) => e.id === row.id)) return null; // dup elsewhere (replay overlap)
     s.events.push(row);
     if (s.events.length > EVENT_CAP) s.events.splice(0, s.events.length - EVENT_CAP);
     if (row.id > s.cursor) s.cursor = row.id;
     store.notify();
-    return false;
+    return null;
   }
-  return false;
+  return null;
 }
 
 /** Connect the live stream. Hydrates first, then opens EventSource at the
- *  cursor. Native EventSource auto-reconnects with Last-Event-ID; on hello
- *  reset we re-hydrate. Returns a disconnect fn. */
+ *  cursor. Native EventSource auto-reconnects with Last-Event-ID; on every
+ *  hello we rebase session state from /api/snapshot (§8.2) — closing+reopening
+ *  only on reset. Returns a disconnect fn. */
 export async function connect(store: Store): Promise<() => void> {
   await getSnapshot().then((snap) => store.hydrate(snap));
   let es: EventSource | null = null;
@@ -102,10 +121,14 @@ export async function connect(store: Store): Promise<() => void> {
       es.addEventListener(name, (e) => {
         let data: unknown = null;
         try { data = JSON.parse((e as MessageEvent).data); } catch { return; }
-        const needsRehydrate = applyFrame(store, name, data);
-        if (needsRehydrate) {
+        const sig = applyFrame(store, name, data);
+        if (sig === "reset") {
+          // cursor invalid: drop the stream, full-resync, reopen at new cursor.
           es?.close();
           getSnapshot().then((snap) => { store.hydrate(snap); open(); });
+        } else if (sig === "rehydrate") {
+          // healthy stream: rebase session state, keep it open (no thrash).
+          getSnapshot().then((snap) => store.hydrate(snap, { keepEvents: true }));
         }
       });
     }
