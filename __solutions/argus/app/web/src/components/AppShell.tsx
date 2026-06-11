@@ -4,6 +4,7 @@ import { IconRail } from "./IconRail";
 import { useLiveConnection, useStoreSelector } from "../lib/sse";
 import { store } from "../store";
 
+// drawer: reserved for a future SessionDetail split-view; the layout route passes none today.
 export function AppShell({ drawer }: { drawer?: ReactNode }) {
   useLiveConnection(store);
   const connected = useStoreSelector(store, (s) => s.connected);

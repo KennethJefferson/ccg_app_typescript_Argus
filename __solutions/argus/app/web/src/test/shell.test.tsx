@@ -32,6 +32,7 @@ vi.mock("../lib/api", () => ({
 const { AppShell } = await import("../components/AppShell");
 const { FleetView } = await import("../views/FleetView");
 const { UsageView } = await import("../views/UsageView");
+const { store } = await import("../store");
 
 const flush = () => act(async () => { await new Promise<void>((r) => setTimeout(r, 0)); });
 
@@ -48,6 +49,17 @@ describe("AppShell layout route", () => {
   beforeEach(() => {
     (globalThis as any).EventSource = FakeES as unknown as typeof EventSource;
     FakeES.constructed = 0;
+    // Reset the singleton store between tests so they're hermetic — both drive
+    // the same imported `store`, and nothing else resets its mutable state.
+    store.state.sessions.clear();
+    store.state.events.length = 0;
+    store.state.counts = {};
+    store.state.today = { cost_usd: 0, tok_total: 0, events: 0 };
+    store.state.gaps = [];
+    store.state.cursor = 0;
+    store.state.connected = false;
+    store.state.serverRunId = null;
+    store.state.version = 0;
   });
   afterEach(() => {
     vi.clearAllMocks();
