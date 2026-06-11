@@ -22,6 +22,7 @@ import { cors } from "hono/cors";
 import { statSync } from "node:fs";
 import type { ArgusDb } from "./db";
 import { authorize, type AuthClass } from "./auth";
+import { resolveStatic } from "./static";
 import { Writer, type WriterOpts } from "./writer";
 import { makePipeline, type IngestResult } from "./pipeline";
 import { Derive, type SessionDelta } from "./derive";
@@ -52,6 +53,9 @@ export interface BuildOpts {
   pidFresh?: (sessionId: string) => number | null;
   /** Plan 2: tailer stats for /api/status + /healthz; absent → zeros (core-only mode). */
   tailerStats?: () => { watched: number; lagMs: number | null; paused: boolean; overflow: number };
+  /** Plan 3: absolute path to the built SPA (web/dist). Absent → no static
+   *  serving (API-only mode; GET / → 404 JSON). server.ts passes it. */
+  staticDir?: string | null;
 }
 
 export interface AppCtx {
@@ -203,6 +207,10 @@ function classify(method: string, path: string): string {
   }
   if (method === "PUT" && path.startsWith("/api/pricing/")) return "mutate";
   if (method === "GET" && path.startsWith("/api/")) return "read";
+  // §9: any other GET is a static-asset/SPA request — always allowed (loopback,
+  // Host-guarded already happens for API; static carries no secrets). Non-GET
+  // non-API stays "unknown" (fails closed).
+  if (method === "GET") return "static";
   return "unknown";
 }
 
@@ -719,6 +727,33 @@ export function buildApp(db: ArgusDb, opts: BuildOpts): ArgusApp {
     db.raw.query("PRAGMA wal_checkpoint(TRUNCATE)").get();
     return c.json(result);
   });
+
+  // ─────────────────────── static SPA (§9) — MUST be last ───────────────────────
+  if (opts.staticDir) {
+    const root = opts.staticDir;
+    app.get("*", (c) => {
+      // API paths are owned by the routes above; an unmatched /api/* (or the
+      // health path) must fall through to notFound()'s JSON 404, NOT the SPA
+      // index.html fallback — a missing API endpoint is never a client route.
+      const path = c.req.path;
+      if (path === "/healthz" || path === "/api" || path.startsWith("/api/")) {
+        return c.notFound();
+      }
+      const hit = resolveStatic(root, path);
+      if (hit === "escape") return c.json({ error: "forbidden" }, 403);
+      if (hit === null) return c.json({ error: "not_found" }, 404);
+      // hit.bytes is `new Uint8Array(readFileSync(...))` → byteOffset 0 and
+      // byteLength === buffer length, so `.buffer` is exactly the file bytes.
+      // The cast satisfies Hono 4.12's body() overload (it wants Uint8Array<
+      // ArrayBuffer>, not the readFileSync Buffer's ArrayBufferLike).
+      return c.body(hit.bytes.buffer as ArrayBuffer, 200, {
+        "Content-Type": hit.contentType,
+        "Cache-Control": hit.fallback || hit.contentType.startsWith("text/html")
+          ? "no-cache"
+          : "public, max-age=31536000, immutable",
+      });
+    });
+  }
 
   app.ctx = { writer, derive, hub, pipeline };
   return app;

@@ -4,7 +4,7 @@
  *  BEFORE writer.close() (writer.ts contract) → server.stop → db close.
  *  §11.5: the single startup log line carries no query strings, ever. */
 import { readFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { loadConfig } from "./config";
 import { openDb } from "./db";
@@ -49,6 +49,10 @@ const app = buildApp(db, {
   pidFresh: (sid) => liveness.pidFreshMs(sid, Date.now()),
   // tailerStats reads `tailer` lazily — null until the tailer is constructed below.
   tailerStats: () => tailer?.stats() ?? { watched: 0, lagMs: null, paused: false, overflow: 0 },
+  // §9: serve the built SPA from the sibling web/dist by default; ARGUS_STATIC_DIR
+  // lets Plan-4 Docker point elsewhere. A missing dir degrades to 404 (the
+  // resolver handles it), never crashes.
+  staticDir: process.env.ARGUS_STATIC_DIR ?? resolve(import.meta.dir, "../web/dist"),
 });
 const { writer, derive, hub } = app.ctx;
 

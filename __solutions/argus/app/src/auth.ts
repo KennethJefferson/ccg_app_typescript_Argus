@@ -6,6 +6,8 @@
  *   0. Unknown cls → 403 unknown_class (fail closed: an api.ts route with a
  *      missing/typo'd class mapping must never default into an open class).
  *   1. health      → always ok.
+ *   1b. static     → always ok (§9 SPA assets: loopback-only surface, carries
+ *      no secrets, takes no token — behaves like health/read, NOT host-gated).
  *   2. Host guard  → ingest/mutate/generic require a loopback Host
  *      (127.0.0.1 | localhost | [::1] | ::1; any port; host part
  *      case-insensitive; null Host fails) REGARDLESS of token state —
@@ -34,7 +36,7 @@
  */
 import { timingSafeEqual } from "node:crypto";
 
-export type AuthClass = "read" | "ingest" | "mutate" | "generic" | "health";
+export type AuthClass = "read" | "ingest" | "mutate" | "generic" | "health" | "static";
 
 export interface AuthRequest {
   cls: AuthClass;
@@ -61,7 +63,7 @@ const refuse = (status: 401 | 403, why: string): AuthResult => ({
   why,
 });
 
-const CLASSES: ReadonlySet<string> = new Set(["read", "ingest", "mutate", "generic", "health"]);
+const CLASSES: ReadonlySet<string> = new Set(["read", "ingest", "mutate", "generic", "health", "static"]);
 const HOST_GATED: ReadonlySet<AuthClass> = new Set(["ingest", "mutate", "generic"]);
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost"]);
 
@@ -94,6 +96,7 @@ export function authorize(r: AuthRequest, cfg: AuthCfg): AuthResult {
   if (!CLASSES.has(r.cls)) return refuse(403, "unknown_class");
 
   if (r.cls === "health") return OK;
+  if (r.cls === "static") return OK; // §9 SPA assets: loopback-only, no secrets, no token
 
   if (HOST_GATED.has(r.cls) && !isLoopback(r.host)) {
     return refuse(403, "host_not_loopback");
