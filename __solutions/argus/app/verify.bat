@@ -27,7 +27,11 @@ REM   exhaustiveness  §4.4   -> exhaustiveness.test.ts
 REM   status-machine  §6.1   -> status.test.ts
 REM   election        §5.3   -> election.test.ts
 REM   identity        §4.2a  -> identity.test.ts
-REM   ccusage parity         -> cost.test.ts
+REM   ccusage parity (pricing math/lookup) -> cost.test.ts
+REM     NOTE: cost.test.ts proves the pricing math + lookup contract (exact>prefix,
+REM     [1m]-variant guard, longest-prefix, 4-class cost, provider scope). The
+REM     §10.5 "vendored ccusage corpus replayed vs meta.ccusage_pin" is NOT yet a
+REM     test (no corpus/pin fixture exists) — documented gap, not covered here.
 REM   install-roundtrip §12.13 -> installer-cc.test.ts + installer-pi.test.ts
 REM   shim collector-down §12.12 -> shim.test.ts
 REM   (egress §11.2 -> step [6/6]; ephemeral compose shape -> step [5/6])
@@ -105,6 +109,17 @@ if !t! geq 50 (
 ping -n 4 127.0.0.1 >nul 2>&1
 goto vh
 :vhok
+REM §10.5: "compose up + SEED + assert shape". Seed via /api/ingest/cc (auth-class
+REM ingest, NOT generic → NOT demo-gated; works without ARGUS_DEMO=1) so the shape
+REM assert below runs against a POPULATED snapshot (>=1 session, non-empty today).
+call node scripts\seed-smoke.mjs
+set SEED=!errorlevel!
+if not "!SEED!"=="0" (
+  echo   FAIL: smoke seed.
+  docker compose down
+  popd
+  exit /b 1
+)
 call node scripts\verify-shape.mjs
 set SHAPE=!errorlevel!
 docker compose down

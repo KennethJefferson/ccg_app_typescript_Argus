@@ -27,7 +27,15 @@ const t0 = performance.now();
 let accepted = 0;
 for (let i = 0; i < N; i += 1000) {
   const events = Array.from({ length: Math.min(1000, N - i) }, (_, k) => mk(i + k));
-  const r = await fetch(`${BASE}/api/ingest`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ events }) });
+  let r;
+  try {
+    r = await fetch(`${BASE}/api/ingest`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ events }) });
+  } catch (e) {
+    // Clean message instead of a raw `TypeError: fetch failed` stack. A dead
+    // server is a hard error regardless of strict mode → exit non-zero.
+    console.error(`  bench FAIL: server unreachable at ${BASE} (${e.message}). Bring it up WITH ARGUS_DEMO=1.`);
+    process.exit(1);
+  }
   const j = await r.json().catch(() => ({}));
   accepted += j.accepted ?? 0;
 }
