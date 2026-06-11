@@ -1,1 +1,102 @@
 @import "tailwindcss";
+
+/* ─────────────── bundled fonts (§9.3 — OFL, zero external fetch) ─────────────── */
+@font-face {
+  font-family: "Geist"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/fonts/Geist-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("/fonts/Geist-Medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("/fonts/Geist-SemiBold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist Mono"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/fonts/GeistMono-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist Mono"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("/fonts/GeistMono-Medium.woff2") format("woff2");
+}
+
+/* ─────────────── tokens (§9.3) — dark only in v1 ─────────────── */
+@theme {
+  /* Surfaces — OKLCH charcoal ladder, hue 265. Never pure black. */
+  --color-bg: oklch(0.145 0.006 265);
+  --color-surface: oklch(0.175 0.006 265);
+  --color-elevated: oklch(0.205 0.006 265);
+  --color-hover: oklch(0.225 0.006 265);
+  --color-border: oklch(0.275 0.006 265);
+  --color-border-strong: oklch(0.355 0.006 265);
+
+  /* Brand — ONE duotone gradient. ember→violet. Used ONLY for wordmark / CTA /
+     focus ring / one glow. Everything else monochrome. */
+  --brand-ember: #D97757;
+  --brand-violet: #8B5CF6;
+  --gradient-brand: linear-gradient(135deg, #D97757, #8B5CF6);
+
+  /* Status colors — NEVER brand. Each gets a 14%-alpha -soft tint. */
+  --color-working: oklch(0.72 0.155 245);
+  --color-working-soft: oklch(0.72 0.155 245 / 0.14);
+  --color-done: oklch(0.755 0.165 168);
+  --color-done-soft: oklch(0.755 0.165 168 / 0.14);
+  --color-needs: oklch(0.80 0.16 75);
+  --color-needs-soft: oklch(0.80 0.16 75 / 0.14);
+  /* Inferred needs_you: amber at reduced chroma + hollow fill (§9.2/§9.3). */
+  --color-needs-inferred: oklch(0.80 0.09 75);
+  --color-error: oklch(0.637 0.237 25);
+  --color-error-soft: oklch(0.637 0.237 25 / 0.14);
+
+  /* Source badges: CC ember, PI violet (§9.2 card anatomy). */
+  --color-source-cc: #D97757;
+  --color-source-pi: #8B5CF6;
+
+  /* Type */
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
+  /* Motion (§9.3): 150–300ms ease-out. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: oklch(0.92 0.01 265);
+  font-family: var(--font-sans);
+  font-size: 13px;          /* §9.3 dense, 13–14px base */
+  font-feature-settings: "ss01", "cv11";  /* Geist ss01, cv11 */
+  -webkit-font-smoothing: antialiased;
+}
+.font-mono, code, kbd, .mono { font-family: var(--font-mono); }
+
+/* Liveness theater primitives (§9.3) — reusable keyframes. */
+@keyframes argus-ping { 75%, 100% { transform: scale(2); opacity: 0; } }
+@keyframes argus-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes argus-shimmer { 100% { background-position: 200% 0; } }
+@keyframes argus-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+/* prefers-reduced-motion honored (§9.3): kill all liveness animation. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Hatched gap fill (§9.2 — gap markers render as hatched rows). */
+.gap-hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--color-needs-soft) 0, var(--color-needs-soft) 6px,
+    transparent 6px, transparent 12px
+  );
+}
+
+/* Brand wordmark — gradient-clipped text. */
+.wordmark {
+  background: var(--gradient-brand);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+}

@@ -10,11 +10,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.10.0",
+    "cmdk": "^1.0.0",
+    "geist": "^1.7.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router": "^7.0.0",
-    "@tanstack/react-virtual": "^3.10.0",
-    "cmdk": "^1.0.0"
+    "react-router": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
