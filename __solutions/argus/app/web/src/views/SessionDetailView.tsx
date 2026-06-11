@@ -1,31 +1,42 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router";
-import { getSession, getSessionEvents } from "../lib/api";
+import { getSession, getSessionEvents, ApiError } from "../lib/api";
 import type { SessionRow, AgentRow, TaskRow, GapRow, EventRow as Ev } from "../lib/types";
 import { ContextGauge } from "../components/ContextGauge";
 import { GapBand } from "../components/GapBand";
+import { SourceBadge } from "../components/SourceBadge";
 import { AgentTree } from "./AgentTree";
 import { EventRow } from "./EventRow";
 import { fmtCost, fmtTokens, session8 } from "../lib/format";
 
 type Tab = "transcript" | "timeline" | "tree" | "context";
+type LoadErr = { kind: "not_found" | "error"; detail?: string };
 
 export function SessionDetailView() {
   const { id = "" } = useParams();
   const [data, setData] = useState<{ session: SessionRow; agents: AgentRow[]; tasks: TaskRow[]; gaps: GapRow[] } | null>(null);
   const [events, setEvents] = useState<Ev[]>([]);
   const [tab, setTab] = useState<Tab>("transcript");
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<LoadErr | null>(null);
 
   useEffect(() => {
     let live = true;
     setData(null); setErr(null);
-    getSession(id).then((d) => { if (live) setData(d); }).catch((e) => { if (live) setErr(String(e)); });
+    getSession(id).then((d) => { if (live) setData(d); }).catch((e) => {
+      if (!live) return;
+      if (e instanceof ApiError) setErr(e.status === 404 ? { kind: "not_found" } : { kind: "error", detail: `status ${e.status}` });
+      else setErr({ kind: "error" });
+    });
     getSessionEvents(id, { limit: 500 }).then((r) => { if (live) setEvents(r.events); }).catch(() => {});
     return () => { live = false; };
   }, [id]);
 
-  if (err) return <div className="p-6 font-mono text-sm text-[var(--color-error)]">session not found — {err} <Link className="underline" to="/">back to Fleet</Link></div>;
+  if (err) return (
+    <div className="p-6 font-mono text-sm text-[var(--color-error)]">
+      {err.kind === "not_found" ? "session not found" : `couldn't load session${err.detail ? ` — ${err.detail}` : ""}`}
+      {" "}<Link className="underline" to="/">back to Fleet</Link>
+    </div>
+  );
   if (!data) return <div className="p-6 font-mono text-sm text-[oklch(0.5_0.01_265)]">loading {session8(id)}…</div>;
 
   const s = data.session;
@@ -35,8 +46,7 @@ export function SessionDetailView() {
     <div className="flex h-full flex-col">
       <header className="border-b border-[var(--color-border)] p-4">
         <div className="flex items-center gap-3">
-          <span className="rounded px-1.5 text-[10px] font-semibold uppercase"
-            style={{ background: s.source === "cc" ? "#D9775722" : "#8B5CF622", color: s.source === "cc" ? "#D97757" : "#8B5CF6" }}>{s.source}</span>
+          <SourceBadge source={s.source} />
           <span className="font-mono text-sm">{s.title ?? s.source_app ?? session8(s.session_id)}</span>
           <span className="rounded px-2 py-0.5 font-mono text-[10px]" style={{ background: "var(--color-elevated)" }}>
             {s.status}{s.attention_inferred === 1 ? " (inferred)" : ""}
