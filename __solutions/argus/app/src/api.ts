@@ -78,7 +78,7 @@ export function enrichDeltas(db: ArgusDb, deltas: SessionDelta[]): Broadcastable
 
 // ─────────────────────── raw CC hook wrap (§4.3) ───────────────────────
 
-const HOOK_KIND_MAP: Record<string, string> = {
+export const HOOK_KIND_MAP: Record<string, string> = {
   PreToolUse: "tool_start",
   PostToolUse: "tool_end",
   PostToolUseFailure: "tool_end",
